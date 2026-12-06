@@ -1,68 +1,69 @@
-// physics/PhysicsEngine.js
-// author: Nazaryan A.K. 
+// lumina/physics/PhysicsEngine.js
+// author: Nazaryan A.K.
 // github: @Sl1dee36
 
-import * as THREE from 'three';
-
 export class PhysicsEngine {
-    constructor() {
+    constructor(options = {}) {
         this.rigidBodies = [];
-        this.gravity = -20.0;
+        this.gravity = options.gravity ?? -20.0;
+        this.skinWidth = options.skinWidth ?? 0.02;
     }
 
     addRigidBody(body) {
-        this.rigidBodies.push(body);
+        if (!this.rigidBodies.includes(body)) {
+            this.rigidBodies.push(body);
+        }
     }
 
     removeRigidBody(body) {
         const index = this.rigidBodies.indexOf(body);
-        if (index > -1) this.rigidBodies.splice(index, 1);
+        if (index > -1) {
+            this.rigidBodies.splice(index, 1);
+        }
     }
 
     update(deltaTime) {
         if (deltaTime > 0.1) deltaTime = 0.1;
 
-        this.rigidBodies.forEach(body => {
-            // Статичные объекты стоят на месте, их не просчитываем
-            if (body.bodyType === 'static') return; 
+        for (const body of this.rigidBodies) {
+            if (!body.enabled || body.bodyType === 'static') continue;
 
             if (body.bodyType === 'dynamic' && body.useGravity) {
                 body.velocity.y += this.gravity * deltaTime;
             }
 
-            // Y
+            // Y axis
             const nextPosY = body.position.clone();
             nextPosY.y += body.velocity.y * deltaTime;
-            
+
             const colsY = this.getCollisions(body, nextPosY);
             if (colsY.length > 0) {
                 if (body.velocity.y < 0) body.isGrounded = true;
-                
-                // Если есть упругость - отскакиваем, иначе останавливаемся
+
                 if (body.restitution > 0) body.velocity.y *= -body.restitution;
                 else body.velocity.y = 0;
-                
+
                 body.handleCollisions(colsY, 'Y');
             } else {
                 body.position.y = nextPosY.y;
                 if (body.velocity.y !== 0) body.isGrounded = false;
             }
 
-            // X
+            // X axis
             const nextPosX = body.position.clone();
             nextPosX.x += body.velocity.x * deltaTime;
-            
+
             const colsX = this.getCollisions(body, nextPosX);
             if (colsX.length > 0) {
                 if (body.restitution > 0) body.velocity.x *= -body.restitution;
                 else body.velocity.x = 0;
-                
+
                 body.handleCollisions(colsX, 'X');
             } else {
                 body.position.x = nextPosX.x;
             }
 
-            // Z
+            // Z axis
             const nextPosZ = body.position.clone();
             nextPosZ.z += body.velocity.z * deltaTime;
 
@@ -76,7 +77,7 @@ export class PhysicsEngine {
                 body.position.z = nextPosZ.z;
             }
 
-            // Friction (трение применяется по осям X и Z при контакте с поверхностью)
+            // Surface friction along X and Z when grounded
             if (body.isGrounded && body.friction > 0) {
                 const frictionFactor = Math.pow(1 - body.friction, deltaTime * 60);
                 body.velocity.x *= frictionFactor;
@@ -84,28 +85,67 @@ export class PhysicsEngine {
                 if (Math.abs(body.velocity.x) < 0.05) body.velocity.x = 0;
                 if (Math.abs(body.velocity.z) < 0.05) body.velocity.z = 0;
             }
-        });
+        }
     }
 
-    getCollisions(playerBody, nextPos) {
+    getCollisions(body, nextPos) {
         const collisions = [];
-        if (!playerBody.collider) return collisions;
+        if (!body.collider || !body.collider.enabled) return collisions;
 
-        const playerBox = playerBody.collider.getBox(nextPos);
-        
-        playerBox.expandByScalar(-0.02);
+        for (const otherBody of this.rigidBodies) {
+            if (otherBody === body || !otherBody.enabled || !otherBody.collider || !otherBody.collider.enabled) {
+                continue;
+            }
 
-        this.rigidBodies.forEach(otherBody => {
-            if (otherBody === playerBody || !otherBody.collider) return;
-            
-            const otherBox = otherBody.collider.getBox(otherBody.position);
-            
-            if (playerBox.intersectsBox(otherBox)) {
+            if (this._checkPair(body.collider, nextPos, otherBody.collider, otherBody.position)) {
                 collisions.push(otherBody);
             }
-        });
-        
+        }
+
         return collisions;
+    }
+
+    _checkPair(colA, posA, colB, posB) {
+        // Heightfield terrain check
+        if (colB.type === 'heightfield' && (colA.type === 'box' || colA.type === 'sphere')) {
+            const terrainY = colB.getHeightAt(posA.x + colA.offset.x, posA.z + colA.offset.z);
+            if (terrainY === -Infinity) return false;
+            const bottomY = colA.type === 'sphere'
+                ? posA.y + colA.offset.y - colA.radius
+                : posA.y + colA.offset.y - colA.halfSize.y;
+            return bottomY <= terrainY;
+        }
+
+        // Sphere vs Sphere
+        if (colA.type === 'sphere' && colB.type === 'sphere') {
+            const sphereA = colA.getSphere(posA);
+            const sphereB = colB.getSphere(posB);
+            sphereA.radius = Math.max(0, sphereA.radius - this.skinWidth);
+            return sphereA.intersectsSphere(sphereB);
+        }
+
+        // Sphere vs Box
+        if (colA.type === 'sphere' && colB.type === 'box') {
+            const sphereA = colA.getSphere(posA);
+            sphereA.radius = Math.max(0, sphereA.radius - this.skinWidth);
+            return colB.getBox(posB).intersectsSphere(sphereA);
+        }
+
+        // Box vs Sphere
+        if (colA.type === 'box' && colB.type === 'sphere') {
+            const boxA = colA.getBox(posA);
+            boxA.expandByScalar(-this.skinWidth);
+            return boxA.intersectsSphere(colB.getSphere(posB));
+        }
+
+        // Box vs Box (default AABB)
+        if (colA.type === 'box' && colB.type === 'box') {
+            const boxA = colA.getBox(posA);
+            boxA.expandByScalar(-this.skinWidth);
+            return boxA.intersectsBox(colB.getBox(posB));
+        }
+
+        return false;
     }
 }
 

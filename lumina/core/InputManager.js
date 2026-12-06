@@ -1,11 +1,20 @@
-// core/InputManager.js
-// author: Nazaryan A.K. 
+// lumina/core/InputManager.js
+// author: Nazaryan A.K.
 // github: @Sl1dee36
 
 import * as THREE from 'three';
 
+const DEFAULT_IGNORE_LOCK_SELECTORS = [
+    'button',
+    'input',
+    'textarea',
+    'select',
+    'a',
+    '[data-lumina-ui]'
+];
+
 export class InputManager {
-    constructor(targetElement) {
+    constructor(targetElement, options = {}) {
         this.keys = {};
         this.lastKeys = {};
         this.mouseButtons = {};
@@ -14,57 +23,84 @@ export class InputManager {
         this.scrollDelta = 0;
         this.lockElement = targetElement;
         this.mousePos = new THREE.Vector2(0, 0);
-        
-        // Mobile
+
+        this.enablePointerLock = options.enablePointerLock ?? true;
+        this.preventContextMenu = options.preventContextMenu ?? true;
+        this.ignoreLockSelectors = options.ignoreLockSelectors ?? DEFAULT_IGNORE_LOCK_SELECTORS;
+
+        // Virtual / mobile input state
         this.joystickInput = { x: 0, y: 0 };
         this.touchDelta = { x: 0, y: 0 };
-        this.isSprintingMobile = false; 
+        this.isSprintingMobile = false;
 
-        this.isPaused = false; 
+        this.isPaused = false;
         this.isUIOpen = false;
+        this.onPauseToggle = options.onPauseToggle ?? null;
 
-        // Block Context Menu globally for Right-Click logic
-        document.addEventListener('contextmenu', (e) => e.preventDefault(), false);
+        // Bound handlers for proper removal in dispose() and pointerlockchange
+        this._onContextMenu = (e) => {
+            if (this.preventContextMenu) e.preventDefault();
+        };
+        this._onKeyDown = (e) => { this.keys[e.code] = true; };
+        this._onKeyUp = (e) => { this.keys[e.code] = false; };
+        this._onMouseDown = (e) => { this.mouseButtons[e.button] = true; };
+        this._onMouseUp = (e) => { this.mouseButtons[e.button] = false; };
+        this._onWheel = (e) => { this.scrollDelta += Math.sign(e.deltaY); };
+        this._onLockedMouseMove = this.onMouseMove.bind(this);
+        this._onWindowMouseMove = (e) => {
+            const w = Math.max(window.innerWidth, 1);
+            const h = Math.max(window.innerHeight, 1);
+            this.mousePos.x = (e.clientX / w) * 2 - 1;
+            this.mousePos.y = -(e.clientY / h) * 2 + 1;
+        };
+        this._onClick = (e) => {
+            if (!this.enablePointerLock) return;
+            if (this._shouldIgnoreClick(e.target)) return;
 
-        document.addEventListener('keydown', this.onKeyDown.bind(this));
-        document.addEventListener('keyup', (e) => this.keys[e.code] = false);
-
-        document.addEventListener('mousedown', (e) => this.mouseButtons[e.button] = true);
-        document.addEventListener('mouseup', (e) => this.mouseButtons[e.button] = false);
-        document.addEventListener('wheel', (e) => this.scrollDelta += Math.sign(e.deltaY));
-
-        document.addEventListener('click', (e) => {
-            if (e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT' || e.target.closest('.menu-screen') || e.target.closest('#mobile-controls') || e.target.closest('.slot')) return;
-            
             if (!this.isPaused && !this.isUIOpen && document.pointerLockElement !== this.lockElement) {
                 this.lock();
             }
-        });
-
-        document.addEventListener('pointerlockchange', () => {
-             if (document.pointerLockElement === this.lockElement || document.pointerLockElement === document.body) {
+        };
+        this._onPointerLockChange = () => {
+            if (document.pointerLockElement === this.lockElement || document.pointerLockElement === document.body) {
                 this.isPaused = false;
-                if (this.onPauseToggle) this.onPauseToggle(false);
-                document.addEventListener('mousemove', this.onMouseMove.bind(this), false);
+                if (typeof this.onPauseToggle === 'function') this.onPauseToggle(false);
+                document.addEventListener('mousemove', this._onLockedMouseMove, false);
             } else {
-                document.removeEventListener('mousemove', this.onMouseMove.bind(this), false);
-                if (!this.isUIOpen && !this.isMobile()) {
-                    if (!this.isPaused) this.setPaused(true);
+                document.removeEventListener('mousemove', this._onLockedMouseMove, false);
+                if (!this.isUIOpen && !this.isMobile() && !this.isPaused) {
+                    this.setPaused(true);
                 }
             }
-        });
+        };
 
-        document.addEventListener('mousemove', (e) => {
-            this.mousePos.x = (e.clientX / window.innerWidth) * 2 - 1;
-            this.mousePos.y = -(e.clientY / window.innerHeight) * 2 + 1;
-        });
+        this._attachListeners();
+    }
+
+    _attachListeners() {
+        if (typeof document === 'undefined') return;
+
+        document.addEventListener('contextmenu', this._onContextMenu, false);
+        document.addEventListener('keydown', this._onKeyDown);
+        document.addEventListener('keyup', this._onKeyUp);
+        document.addEventListener('mousedown', this._onMouseDown);
+        document.addEventListener('mouseup', this._onMouseUp);
+        document.addEventListener('wheel', this._onWheel, { passive: true });
+        document.addEventListener('click', this._onClick);
+        document.addEventListener('pointerlockchange', this._onPointerLockChange);
+        document.addEventListener('mousemove', this._onWindowMouseMove);
+    }
+
+    _shouldIgnoreClick(target) {
+        if (!target || typeof target.closest !== 'function') return false;
+        return this.ignoreLockSelectors.some((selector) => target.closest(selector) !== null);
     }
 
     setJoystickInput(x, y) {
         this.joystickInput.x = x;
         this.joystickInput.y = y;
     }
-    
+
     addTouchDelta(dx, dy) {
         this.touchDelta.x += dx;
         this.touchDelta.y += dy;
@@ -73,7 +109,7 @@ export class InputManager {
     emulateKey(code, pressed) {
         this.keys[code] = pressed;
     }
-    
+
     setMobileSprint(isActive) {
         this.isSprintingMobile = isActive;
     }
@@ -86,32 +122,32 @@ export class InputManager {
     emulateMouseHold(button, isDown) {
         this.mouseButtons[button] = isDown;
         if (!isDown) {
-             this.lastMouseButtons[button] = false;
+            this.lastMouseButtons[button] = false;
         }
     }
-    
+
     isMobile() {
-         return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1);
+        if (typeof navigator === 'undefined') return false;
+        return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+            || (navigator.maxTouchPoints > 1);
     }
 
     lock() {
         if (!this.isMobile()) {
-            this.lockElement.requestPointerLock();
+            this.lockElement?.requestPointerLock?.();
         } else {
-             this.isPaused = false;
-             if (this.onPauseToggle) this.onPauseToggle(false);
+            this.isPaused = false;
+            if (typeof this.onPauseToggle === 'function') this.onPauseToggle(false);
         }
     }
-    
-    onPauseToggle(isPaused) { /* Override */ }
 
     setPaused(paused) {
         this.isPaused = paused;
-        if (this.onPauseToggle) this.onPauseToggle(paused);
-        if (paused && !this.isMobile()) document.exitPointerLock();
+        if (typeof this.onPauseToggle === 'function') this.onPauseToggle(paused);
+        if (paused && !this.isMobile() && typeof document !== 'undefined' && document.pointerLockElement) {
+            document.exitPointerLock();
+        }
     }
-
-    onKeyDown(event) { this.keys[event.code] = true; }
 
     onMouseMove(event) {
         if (this.isPaused || this.isUIOpen) return;
@@ -119,31 +155,42 @@ export class InputManager {
         this.mouseDelta.y += event.movementY;
     }
 
-    isKeyDown(key) { 
+    isKeyDown(key) {
         if (key === 'KeyW' && this.joystickInput.y < -0.3) return true;
         if (key === 'KeyS' && this.joystickInput.y > 0.3) return true;
         if (key === 'KeyA' && this.joystickInput.x < -0.3) return true;
         if (key === 'KeyD' && this.joystickInput.x > 0.3) return true;
         if (key === 'ShiftLeft' && this.isSprintingMobile) return true;
-        return this.keys[key] || false; 
+        return this.keys[key] || false;
     }
-    
-    wasKeyJustPressed(key) { return this.isKeyDown(key) && !this.lastKeys[key]; }
-    isMouseButtonDown(button) { return this.mouseButtons[button] || false; }
-    wasMouseButtonJustPressed(button) { return this.isMouseButtonDown(button) && !this.lastMouseButtons[button]; }
-    
-    getMouseDelta() { 
-        return { 
-            x: this.mouseDelta.x + this.touchDelta.x, 
-            y: this.mouseDelta.y + this.touchDelta.y 
-        }; 
+
+    wasKeyJustPressed(key) {
+        return this.isKeyDown(key) && !this.lastKeys[key];
     }
-    
-    getScrollDelta() { return this.scrollDelta; }
-    
-    isPointerLocked() { 
+
+    isMouseButtonDown(button) {
+        return this.mouseButtons[button] || false;
+    }
+
+    wasMouseButtonJustPressed(button) {
+        return this.isMouseButtonDown(button) && !this.lastMouseButtons[button];
+    }
+
+    getMouseDelta() {
+        return {
+            x: this.mouseDelta.x + this.touchDelta.x,
+            y: this.mouseDelta.y + this.touchDelta.y
+        };
+    }
+
+    getScrollDelta() {
+        return this.scrollDelta;
+    }
+
+    isPointerLocked() {
         if (this.isMobile()) return !this.isPaused && !this.isUIOpen;
-        return document.pointerLockElement === this.lockElement || document.pointerLockElement === document.body; 
+        if (typeof document === 'undefined') return false;
+        return document.pointerLockElement === this.lockElement || document.pointerLockElement === document.body;
     }
 
     resetDeltas() {
@@ -158,6 +205,21 @@ export class InputManager {
         this.lastKeys = { ...this.keys };
         this.lastMouseButtons = { ...this.mouseButtons };
         this.resetDeltas();
+    }
+
+    dispose() {
+        if (typeof document === 'undefined') return;
+
+        document.removeEventListener('contextmenu', this._onContextMenu, false);
+        document.removeEventListener('keydown', this._onKeyDown);
+        document.removeEventListener('keyup', this._onKeyUp);
+        document.removeEventListener('mousedown', this._onMouseDown);
+        document.removeEventListener('mouseup', this._onMouseUp);
+        document.removeEventListener('wheel', this._onWheel);
+        document.removeEventListener('click', this._onClick);
+        document.removeEventListener('pointerlockchange', this._onPointerLockChange);
+        document.removeEventListener('mousemove', this._onLockedMouseMove, false);
+        document.removeEventListener('mousemove', this._onWindowMouseMove);
     }
 }
 

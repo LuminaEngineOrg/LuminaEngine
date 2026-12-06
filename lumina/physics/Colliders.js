@@ -1,31 +1,56 @@
-// physics/Colliders.js
-// author: Nazaryan A.K. 
+// lumina/physics/Colliders.js
+// author: Nazaryan A.K.
 // github: @Sl1dee36
 
 import { Component } from '../core/Component.js';
 import * as THREE from 'three';
 
-// Базовый класс для всех коллайдеров
 export class Collider extends Component {
-    constructor(gameObject) {
+    constructor(gameObject, offset = new THREE.Vector3()) {
         super(gameObject);
         this.type = 'collider';
+        this.offset = offset.clone();
+        this.isTrigger = false;
     }
 }
 
 export class BoxCollider extends Collider {
-    constructor(gameObject, size) {
-        super(gameObject);
+    constructor(gameObject, size = new THREE.Vector3(1, 1, 1), offset = new THREE.Vector3()) {
+        super(gameObject, offset);
         this.type = 'box';
-        this.size = size || new THREE.Vector3(1, 1, 1);
+        this.size = size.clone();
         this.halfSize = this.size.clone().multiplyScalar(0.5);
     }
 
+    setSize(size) {
+        this.size.copy(size);
+        this.halfSize.copy(size).multiplyScalar(0.5);
+    }
+
     getBox(position) {
+        const center = position.clone().add(this.offset);
         const box = new THREE.Box3();
-        box.min.copy(position).sub(this.halfSize);
-        box.max.copy(position).add(this.halfSize);
+        box.min.copy(center).sub(this.halfSize);
+        box.max.copy(center).add(this.halfSize);
         return box;
+    }
+}
+
+export class SphereCollider extends Collider {
+    constructor(gameObject, radius = 0.5, offset = new THREE.Vector3()) {
+        super(gameObject, offset);
+        this.type = 'sphere';
+        this.radius = radius;
+    }
+
+    getSphere(position) {
+        return new THREE.Sphere(position.clone().add(this.offset), this.radius);
+    }
+
+    getBox(position) {
+        const center = position.clone().add(this.offset);
+        const r = new THREE.Vector3(this.radius, this.radius, this.radius);
+        return new THREE.Box3(center.clone().sub(r), center.clone().add(r));
     }
 }
 
@@ -56,8 +81,12 @@ export class HeightfieldCollider extends Collider {
     }
 
     getHeightAt(worldX, worldZ) {
-        const u = (worldX + this.width / 2) / this.width;
-        const v = ((worldZ + this.depth / 2) / this.depth);
+        const origin = this.gameObject.transform.position;
+        const localX = worldX - origin.x;
+        const localZ = worldZ - origin.z;
+
+        const u = (localX + this.width / 2) / this.width;
+        const v = (localZ + this.depth / 2) / this.depth;
 
         if (u < 0 || u > 1 || v < 0 || v > 1) {
             return -Infinity;
@@ -66,10 +95,10 @@ export class HeightfieldCollider extends Collider {
         const gridX = u * this.segmentsX;
         const gridZ = v * this.segmentsZ;
 
-        const x1 = Math.floor(gridX);
-        const z1 = Math.floor(gridZ);
+        const x1 = Math.min(Math.floor(gridX), this.segmentsX - 1);
+        const z1 = Math.min(Math.floor(gridZ), this.segmentsZ - 1);
 
-        if (x1 < 0 || x1 >= this.segmentsX || z1 < 0 || z1 >= this.segmentsZ) {
+        if (x1 < 0 || z1 < 0) {
             return -Infinity;
         }
 
@@ -88,7 +117,7 @@ export class HeightfieldCollider extends Collider {
         const ix2 = h12 * (1 - fracX) + h22 * fracX;
         const interpolatedHeight = ix1 * (1 - fracZ) + ix2 * fracZ;
 
-        return interpolatedHeight + this.gameObject.transform.position.y;
+        return interpolatedHeight + origin.y;
     }
 }
 
@@ -97,6 +126,6 @@ export class MeshCollider extends Collider {
         super(gameObject);
         this.type = 'mesh';
         this.geometry = geometry;
-        console.warn('MeshCollider is not implemented yet. It will not have any physics.');
+        console.warn('MeshCollider is not implemented yet. Collision checks will be skipped.');
     }
 }

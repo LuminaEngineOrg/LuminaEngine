@@ -1,0 +1,45 @@
+{
+  "name": "@lumina-engine/core",
+  "version": "1.5.0",
+  "description": "Lightweight 3D game engine built with JavaScript and Three.js around a modular Entity-Component architecture.",
+  "type": "module",
+  "main": "./lumina/index.js",
+  "exports": {
+    ".": "./lumina/index.js",
+    "./core/*": "./lumina/core/*.js",
+    "./physics/*": "./lumina/physics/*.js"
+  },
+  "files": [
+    "lumina/",
+    "README.md",
+    "doc_ru.md",
+    "ROADMAP.md"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "peerDependencies": {
+    "three": ">=0.160.0"
+  },
+  "devDependencies": {
+    "three": "^0.170.0"
+  },
+  "keywords": [
+    "3d",
+    "game-engine",
+    "threejs",
+    "webgl",
+    "ecs",
+    "javascript",
+    "physics",
+    "lumina"
+  ],
+  "author": "Nazaryan A.K. (@SL1dee36)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LuminaEngineOrg/LuminaEngine.git"
+  },
+  "bugs": {
+    "url": "https://github.com/LuminaEngineOrg/LuminaEngine/issues"
+  }
+}

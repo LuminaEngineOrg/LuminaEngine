@@ -3,6 +3,8 @@
 // author: Nazaryan A.K.
 // github: @Sl1dee36
 
+export const VERSION = '1.5.0';
+
 export { Engine } from './core/Engine.js';
 export { GameObject } from './core/GameObject.js';
 export { Component } from './core/Component.js';
@@ -12,4 +14,10 @@ export { TouchControls } from './core/TouchControls.js';
 
 export { PhysicsEngine } from './physics/PhysicsEngine.js';
 export { RigidBody } from './physics/RigidBody.js';
-export { Collider, BoxCollider, HeightfieldCollider, MeshCollider } from './physics/Colliders.js';
+export {
+    Collider,
+    BoxCollider,
+    SphereCollider,
+    HeightfieldCollider,
+    MeshCollider
+} from './physics/Colliders.js';

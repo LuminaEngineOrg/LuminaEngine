@@ -1,103 +1,75 @@
 # LuminaEngine
 
-LuminaEngine — легковесный трехмерный игровой движок для веб-платформы, функционирующий поверх Three.js. Движок реализует компонентную архитектуру (Entity-Component), дискретную физическую симуляцию на базе AABB-коллайдеров и централизованную подсистему обработки пользовательского ввода для настольных и мобильных браузеров.
+Легковесный 3D игровой движок на базе JavaScript (ESM) и Three.js, построенный вокруг модульной архитектуры **Entity-Component** с собственной физической подсистемой и унифицированным вводом.
 
-## Технические характеристики
+Разрабатывается в единой экосистеме с **[LuBench](https://github.com/LuminaEngineOrg/LuBench)** — десктопной студией для моделирования 3D-объектов, создания PBR-текстур, шейдеров и игровых ассетов.
 
-* Версия ядра: 1.4.1.
-* Базовая графическая библиотека: Three.js (r160+).
-* Архитектурный паттерн: Entity-Component-System (контейнерная модель `GameObject` + `Component`).
-* Подсистема рендеринга: WebGLRenderer с поддержкой теней (PCFSoftShadowMap), автоматической адаптацией под плотность пикселей (`devicePixelRatio`) и ресайзом вьюпорта.
-* Физический движок: дискретная интеграция Эйлера, AABB-коллизии по трем пространственным осям (X, Y, Z), поддержка гравитации, трения скольжения и коэффициента упругости (restitution).
-* Подсистема ввода: Pointer Lock API, обработка клавиатуры, мыши, колеса прокрутки, сенсорных жестов и виртуального экранного джойстика.
-* Модульная система: нативные ECMAScript-модули (ESM).
+---
+
+## Возможности (v1.5.0)
+
+- **Ядро Entity-Component:** `Engine`, `GameObject`, `Component` с полным жизненным циклом (`start`, `update`, `onDestroy`, `dispose`), тегами, поиском и динамическим добавлением/удалением компонентов.
+- **Рендеринг (Three.js r160+):** `Renderer` с `PCFSoftShadowMap`, `SRGBColorSpace`, управлением `pixelRatio`, автоматическим ресайзом и корректным освобождением WebGL-ресурсов.
+- **Физика:** `PhysicsEngine`, `RigidBody` (dynamic/static, масса, импульсы, силы, трение, упругость), коллайдеры `BoxCollider`, `SphereCollider`, `HeightfieldCollider` (и заготовка `MeshCollider`).
+- **Ввод:** `InputManager` (клавиатура, мышь, Pointer Lock, колёсико, виртуальный ввод) и независимый настраиваемый `TouchControls` для мобильных устройств.
+- **Чистая ESM-библиотека:** без встроенного мусора и примеров игр, с `package.json` и юнит-тестами (`npm test`).
+
+---
 
 ## Структура репозитория
 
-```
+```text
 LuminaEngine/
 ├── lumina/
-│   ├── index.js                  Точка входа библиотеки (экспорт всех модулей)
-│   ├── lu.version                Файл версии ядра
-│   ├── main.js                   Пример программной сборки сцены
+│   ├── index.js                  Точка входа библиотеки (экспорт API и VERSION)
+│   ├── lu.version                Файл текущей версии ядра
 │   ├── core/
 │   │   ├── Component.js          Базовый класс компонентов
-│   │   ├── Engine.js             Главный класс управления жизненным циклом и циклом рендера
-│   │   ├── GameObject.js         Сущность сцены (контейнер компонентов и пространственных данных)
-│   │   ├── InputManager.js       Централизованный диспетчер ввода (мышь, клавиатура, касания)
-│   │   ├── Renderer.js           Обертка WebGL-контекста Three.js, камеры и сцены
-│   │   └── TouchControls.js      Обработчик мобильного ввода и виртуального джойстика
+│   │   ├── Engine.js             Главный игровой цикл и координатор подсистем
+│   │   ├── GameObject.js         Сущность сцены и контейнер компонентов
+│   │   ├── InputManager.js       Диспетчер ввода (клавиатура, мышь, Pointer Lock)
+│   │   ├── Renderer.js           Обертка WebGLRenderer, Scene и Camera
+│   │   └── TouchControls.js      Настраиваемый сенсорный контроллер и джойстик
 │   └── physics/
-│       ├── Colliders.js          Коллайдеры (BoxCollider, HeightfieldCollider)
+│       ├── Colliders.js          Collider, BoxCollider, SphereCollider, HeightfieldCollider, MeshCollider
 │       ├── PhysicsEngine.js      Дискретный симулятор физики и столкновений
 │       └── RigidBody.js          Компонент твердого тела
-├── exmpl/
-│   ├── basic/                    Минималистичный базовый пример работы движка
-│   │   ├── index.html
-│   │   └── main.js
-│   └── minecraft/                Комплексный демонстрационный проект воксельной песочницы
-│       ├── index.html
-│       ├── game/
-│       └── Lumina/
-├── README.md                     Основное описание проекта
-├── doc_ru.md                     Полная техническая спецификация API
-└── .hintrc                       Конфигурация линтера
+├── tests/
+│   └── core.test.js              Юнит-тесты ядра и физики
+├── package.json                  Конфигурация ESM-пакета (@lumina-engine/core)
+├── README.md                     Описание проекта
+├── doc_ru.md                     Техническая спецификация API
+└── ROADMAP.md                    Дорожная карта развития движка
 ```
+
+---
 
 ## Быстрый старт
 
-### 1. Подключение разметки HTML
+### Установка / подключение
 
-Для функционирования движка требуется элемент `<canvas>` и карта импортов (importmap) для Three.js.
-
-```html
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LuminaEngine App</title>
-    <style>
-        body, html { margin: 0; padding: 0; overflow: hidden; width: 100%; height: 100%; }
-        #gameCanvas { width: 100%; height: 100%; display: block; }
-    </style>
-</head>
-<body>
-    <canvas id="gameCanvas"></canvas>
-
-    <script type="importmap">
-    {
-        "imports": {
-            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-        }
-    }
-    </script>
-    <script type="module" src="./main.js"></script>
-</body>
-</html>
+```bash
+npm install
+npm test
 ```
 
-### 2. Инициализация и создание сцены
+В проекте с бандлером (Vite / Webpack / Rollup):
 
 ```javascript
 import * as THREE from 'three';
-import { Engine, GameObject, BoxCollider, RigidBody, Component } from './lumina/index.js';
+import { Engine, GameObject, Component, BoxCollider, RigidBody } from '@lumina-engine/core';
 
-// 1. Инициализация ядра движка
 const engine = new Engine('gameCanvas');
 
-// 2. Настройка освещения
 const ambient = new THREE.AmbientLight(0xffffff, 0.6);
 engine.renderer.scene.add(ambient);
 
-const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-dirLight.position.set(10, 20, 10);
-dirLight.castShadow = true;
-engine.renderer.scene.add(dirLight);
+const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+sun.position.set(10, 20, 10);
+sun.castShadow = true;
+engine.renderer.scene.add(sun);
 
-// 3. Создание статической поверхности
-const floor = new GameObject('Floor');
+const floor = new GameObject('Floor', 'environment');
 const floorMesh = new THREE.Mesh(
     new THREE.BoxGeometry(20, 1, 20),
     new THREE.MeshStandardMaterial({ color: 0x444444 })
@@ -109,33 +81,24 @@ floor.addComponent(BoxCollider, new THREE.Vector3(20, 1, 20));
 floor.addComponent(RigidBody, { bodyType: 'static' });
 engine.addGameObject(floor);
 
-// 4. Создание динамического физического объекта
-const box = new GameObject('Box');
-const boxMesh = new THREE.Mesh(
+const cube = new GameObject('Cube', 'dynamic');
+const cubeMesh = new THREE.Mesh(
     new THREE.BoxGeometry(1.5, 1.5, 1.5),
     new THREE.MeshStandardMaterial({ color: 0x2980b9 })
 );
-boxMesh.castShadow = true;
-box.transform.add(boxMesh);
-box.transform.position.set(0, 8, 0);
-box.addComponent(BoxCollider, new THREE.Vector3(1.5, 1.5, 1.5));
-box.addComponent(RigidBody, {
-    bodyType: 'dynamic',
-    friction: 0.2,
-    restitution: 0.3,
-    useGravity: true
-});
-engine.addGameObject(box);
+cubeMesh.castShadow = true;
+cube.transform.add(cubeMesh);
+cube.transform.position.set(0, 8, 0);
+cube.addComponent(BoxCollider, new THREE.Vector3(1.5, 1.5, 1.5));
+cube.addComponent(RigidBody, { bodyType: 'dynamic', friction: 0.2, restitution: 0.3 });
+engine.addGameObject(cube);
 
-// 5. Позиционирование камеры и запуск цикла
 engine.renderer.camera.position.set(0, 6, 12);
 engine.renderer.camera.lookAt(0, 1, 0);
 engine.start();
 ```
 
-### 3. Разработка пользовательского компонента
-
-Каждый компонент наследуется от базового класса `Component` и реализует методы жизненного цикла `start()` и `update(deltaTime)`:
+### Пользовательский компонент
 
 ```javascript
 class MoverComponent extends Component {
@@ -145,24 +108,24 @@ class MoverComponent extends Component {
     }
 
     start() {
-        // Вызывается однократно при регистрации объекта в движке
+        this.body = this.gameObject.getComponent(RigidBody);
     }
 
     update(deltaTime) {
-        // Вызывается на каждом кадре перед рендером
         const input = this.engine.inputManager;
-        if (input.isKeyDown('KeyW')) {
-            this.transform.position.z -= this.speed * deltaTime;
-        }
-        if (input.isKeyDown('KeyS')) {
-            this.transform.position.z += this.speed * deltaTime;
-        }
+        if (input.isKeyDown('KeyW')) this.transform.position.z -= this.speed * deltaTime;
+        if (input.isKeyDown('KeyS')) this.transform.position.z += this.speed * deltaTime;
+    }
+
+    onDestroy() {
+        this.body = null;
     }
 }
-
-box.addComponent(MoverComponent, 4.0);
 ```
 
-## Документация
+---
 
-Подробная техническая спецификация архитектуры, всех классов, методов, типов данных и жизненного цикла доступна в файле [doc_ru.md](doc_ru.md).
+## Документация и планы
+
+- **[doc_ru.md](doc_ru.md)** — подробная спецификация архитектуры и API.
+- **[ROADMAP.md](ROADMAP.md)** — дорожная карта развития LuminaEngine (от v1.5 до v2.x и интеграции с LuBench).

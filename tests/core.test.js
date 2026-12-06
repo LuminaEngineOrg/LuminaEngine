@@ -8,6 +8,7 @@ import {
     Component,
     PhysicsEngine,
     RigidBody,
+    Joint,
     BoxCollider,
     SphereCollider,
     HeightfieldCollider
@@ -27,7 +28,7 @@ class CounterComponent extends Component {
 }
 
 test('VERSION is exported', () => {
-    assert.equal(VERSION, '1.5.0');
+    assert.equal(VERSION, '1.5.1');
 });
 
 test('GameObject lifecycle: addComponent, start, update, removeComponent, destroy', () => {
@@ -150,4 +151,39 @@ test('HeightfieldCollider integrates with PhysicsEngine', () => {
 
     assert.equal(rb.isGrounded, true);
     assert.ok(player.transform.position.y >= 0.9 && player.transform.position.y <= 1.2);
+});
+
+test('Joint keeps welded child locked to moving parent and rotates hinge around pivot', () => {
+    const physicsEngine = new PhysicsEngine();
+    const fakeEngine = { physicsEngine };
+
+    const door = new GameObject('Door');
+    door.transform.position.set(1, 0, 0);
+    const doorHinge = door.addComponent(Joint, {
+        type: 'hinge',
+        anchor: new THREE.Vector3(0, 0, 0),
+        axis: new THREE.Vector3(0, 1, 0),
+        minLimit: 0,
+        maxLimit: 90,
+        value: 0
+    });
+
+    const handle = new GameObject('Handle');
+    handle.transform.position.set(1.5, 0, 0);
+    handle.addComponent(Joint, { type: 'weld', parent: door });
+
+    door.engine = fakeEngine;
+    handle.engine = fakeEngine;
+    door.start();
+    handle.start();
+
+    doorHinge.setValue(90);
+    door.update(0.016);
+    handle.update(0.016);
+
+    // After 90 deg rotation around Y at origin, (1,0,0) -> (0,0,-1) and welded handle (1.5,0,0) -> (0,0,-1.5)
+    assert.ok(Math.abs(door.transform.position.x) < 1e-4);
+    assert.ok(Math.abs(door.transform.position.z + 1) < 1e-4);
+    assert.ok(Math.abs(handle.transform.position.x) < 1e-4);
+    assert.ok(Math.abs(handle.transform.position.z + 1.5) < 1e-4);
 });

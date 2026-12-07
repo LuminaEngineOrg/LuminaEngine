@@ -23,6 +23,12 @@ export interface DefaultLightingOptions {
     sunIntensity?: number;
     sunPosition?: { x: number; y: number; z: number };
     shadows?: boolean;
+    shadowExtent?: number;
+    shadowMapSize?: number;
+    shadowNear?: number;
+    shadowFar?: number;
+    shadowBias?: number;
+    shadowNormalBias?: number;
 }
 
 export interface SceneOptions {

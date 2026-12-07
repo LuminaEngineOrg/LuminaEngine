@@ -196,9 +196,22 @@ export class Scene {
             options.sunColor ?? 0xffffff,
             options.sunIntensity ?? 0.9
         );
-        const pos = options.sunPosition ?? { x: 10, y: 20, z: 10 };
+        const pos = options.sunPosition ?? { x: 14, y: 26, z: 14 };
         directional.position.set(pos.x, pos.y, pos.z);
         directional.castShadow = options.shadows ?? true;
+
+        const extent = options.shadowExtent ?? 28;
+        const mapSize = options.shadowMapSize ?? 2048;
+        directional.shadow.mapSize.set(mapSize, mapSize);
+        directional.shadow.camera.near = options.shadowNear ?? 0.5;
+        directional.shadow.camera.far = options.shadowFar ?? 120;
+        directional.shadow.camera.left = -extent;
+        directional.shadow.camera.right = extent;
+        directional.shadow.camera.top = extent;
+        directional.shadow.camera.bottom = -extent;
+        directional.shadow.bias = options.shadowBias ?? -0.0005;
+        directional.shadow.normalBias = options.shadowNormalBias ?? 0.02;
+        directional.shadow.camera.updateProjectionMatrix();
 
         this.addLight(ambient);
         this.addLight(directional);

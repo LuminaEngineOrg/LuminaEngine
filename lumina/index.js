@@ -3,7 +3,7 @@
 // author: Nazaryan A.K.
 // github: @Sl1dee36
 
-export const VERSION = '1.6.0';
+export const VERSION = '1.6.2';
 
 export { Engine } from './core/Engine.js';
 export { Scene } from './core/Scene.js';

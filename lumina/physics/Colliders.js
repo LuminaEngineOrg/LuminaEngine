@@ -34,6 +34,77 @@ export class BoxCollider extends Collider {
         box.max.copy(center).add(this.halfSize);
         return box;
     }
+
+    /**
+     * Extract the 3 orthonormal world axes [uX, uY, uZ] for this OBB given a quaternion.
+     * @param {THREE.Quaternion} quaternion
+     * @returns {[THREE.Vector3, THREE.Vector3, THREE.Vector3]}
+     */
+    getWorldAxes(quaternion) {
+        const uX = new THREE.Vector3(1, 0, 0).applyQuaternion(quaternion).normalize();
+        const uY = new THREE.Vector3(0, 1, 0).applyQuaternion(quaternion).normalize();
+        const uZ = new THREE.Vector3(0, 0, 1).applyQuaternion(quaternion).normalize();
+        return [uX, uY, uZ];
+    }
+
+    /**
+     * Projected half-extent of this OBB onto a unit direction vector.
+     * @param {[THREE.Vector3, THREE.Vector3, THREE.Vector3]} axes
+     * @param {THREE.Vector3} dir
+     * @returns {number}
+     */
+    getProjectedHalfExtent(axes, dir) {
+        return (
+            this.halfSize.x * Math.abs(axes[0].dot(dir)) +
+            this.halfSize.y * Math.abs(axes[1].dot(dir)) +
+            this.halfSize.z * Math.abs(axes[2].dot(dir))
+        );
+    }
+
+    /**
+     * Return all 8 world-space corner positions of this OBB.
+     * @param {THREE.Vector3} position
+     * @param {THREE.Quaternion} quaternion
+     * @returns {THREE.Vector3[]}
+     */
+    getCorners(position, quaternion) {
+        const center = position.clone().add(this.offset);
+        const [uX, uY, uZ] = this.getWorldAxes(quaternion);
+        const hx = this.halfSize.x;
+        const hy = this.halfSize.y;
+        const hz = this.halfSize.z;
+
+        const corners = [];
+        for (const sx of [-1, 1]) {
+            for (const sy of [-1, 1]) {
+                for (const sz of [-1, 1]) {
+                    corners.push(
+                        center.clone()
+                            .addScaledVector(uX, sx * hx)
+                            .addScaledVector(uY, sy * hy)
+                            .addScaledVector(uZ, sz * hz)
+                    );
+                }
+            }
+        }
+        return corners;
+    }
+
+    /**
+     * World-space corner furthest along `direction`.
+     * @param {THREE.Vector3} position
+     * @param {THREE.Quaternion} quaternion
+     * @param {THREE.Vector3} direction
+     * @returns {THREE.Vector3}
+     */
+    getSupportPoint(position, quaternion, direction) {
+        const center = position.clone().add(this.offset);
+        const [uX, uY, uZ] = this.getWorldAxes(quaternion);
+        return center
+            .addScaledVector(uX, (uX.dot(direction) >= 0 ? 1 : -1) * this.halfSize.x)
+            .addScaledVector(uY, (uY.dot(direction) >= 0 ? 1 : -1) * this.halfSize.y)
+            .addScaledVector(uZ, (uZ.dot(direction) >= 0 ? 1 : -1) * this.halfSize.z);
+    }
 }
 
 export class SphereCollider extends Collider {
@@ -118,6 +189,35 @@ export class HeightfieldCollider extends Collider {
         const interpolatedHeight = ix1 * (1 - fracZ) + ix2 * fracZ;
 
         return interpolatedHeight + origin.y;
+    }
+
+    /**
+     * Compute unit surface normal at (worldX, worldZ) via central finite differences.
+     * @param {number} worldX
+     * @param {number} worldZ
+     * @returns {THREE.Vector3}
+     */
+    getNormalAt(worldX, worldZ) {
+        const epsX = Math.max(this.width / Math.max(this.segmentsX, 1) * 0.5, 0.05);
+        const epsZ = Math.max(this.depth / Math.max(this.segmentsZ, 1) * 0.5, 0.05);
+
+        const hC = this.getHeightAt(worldX, worldZ);
+        if (hC === -Infinity) return new THREE.Vector3(0, 1, 0);
+
+        let hL = this.getHeightAt(worldX - epsX, worldZ);
+        let hR = this.getHeightAt(worldX + epsX, worldZ);
+        let hD = this.getHeightAt(worldX, worldZ - epsZ);
+        let hU = this.getHeightAt(worldX, worldZ + epsZ);
+
+        if (hL === -Infinity) hL = hC;
+        if (hR === -Infinity) hR = hC;
+        if (hD === -Infinity) hD = hC;
+        if (hU === -Infinity) hU = hC;
+
+        const dHdX = (hR - hL) / (2 * epsX);
+        const dHdZ = (hU - hD) / (2 * epsZ);
+
+        return new THREE.Vector3(-dHdX, 1, -dHdZ).normalize();
     }
 }
 

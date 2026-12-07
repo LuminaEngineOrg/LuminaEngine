@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { Component } from '../core/Component.js';
+import { RigidBody } from './RigidBody.js';
 
 export class Joint extends Component {
     /**
@@ -107,6 +108,23 @@ export class Joint extends Component {
 
         const finalMat = parentDelta.multiply(localDelta).multiply(this._baseMatrix);
         finalMat.decompose(this.transform.position, this.transform.quaternion, this.transform.scale);
+
+        // Sync kinematic wheel angularVelocity into RigidBody so colliding objects get realistic rim fling
+        if (this.type === 'wheel') {
+            const rb = this.gameObject.getComponent(RigidBody);
+            if (rb && rb.bodyType !== 'dynamic') {
+                const steer = Math.max(this.minLimit, Math.min(this.maxLimit, this.steerAngle + driverVal));
+                const steerQuat = new THREE.Quaternion().setFromAxisAngle(this.steerAxis, THREE.MathUtils.degToRad(steer));
+                const worldSpinAxis = this.axis.clone().applyQuaternion(steerQuat);
+                if (this.parent) {
+                    const parentQuat = new THREE.Quaternion();
+                    this.parent.transform.getWorldQuaternion(parentQuat);
+                    worldSpinAxis.applyQuaternion(parentQuat);
+                }
+                worldSpinAxis.normalize();
+                rb.angularVelocity.copy(worldSpinAxis).multiplyScalar(THREE.MathUtils.degToRad(this.spinSpeed));
+            }
+        }
     }
 }
 

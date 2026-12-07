@@ -21,6 +21,10 @@ export class BoxCollider extends Collider {
 
     setSize(size: THREE.Vector3): void;
     getBox(position: THREE.Vector3): THREE.Box3;
+    getWorldAxes(quaternion: THREE.Quaternion): [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    getProjectedHalfExtent(axes: [THREE.Vector3, THREE.Vector3, THREE.Vector3], dir: THREE.Vector3): number;
+    getCorners(position: THREE.Vector3, quaternion: THREE.Quaternion): THREE.Vector3[];
+    getSupportPoint(position: THREE.Vector3, quaternion: THREE.Quaternion, direction: THREE.Vector3): THREE.Vector3;
 }
 
 export class SphereCollider extends Collider {
@@ -46,6 +50,7 @@ export class HeightfieldCollider extends Collider {
 
     createHeightGrid(): number[][];
     getHeightAt(worldX: number, worldZ: number): number;
+    getNormalAt(worldX: number, worldZ: number): THREE.Vector3;
 }
 
 export class MeshCollider extends Collider {

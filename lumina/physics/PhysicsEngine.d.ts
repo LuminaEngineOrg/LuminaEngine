@@ -4,12 +4,16 @@ import type { RigidBody } from './RigidBody.js';
 export interface PhysicsEngineOptions {
     gravity?: number;
     skinWidth?: number;
+    solverIterations?: number;
+    restitutionThreshold?: number;
 }
 
 export class PhysicsEngine {
     rigidBodies: RigidBody[];
     gravity: number;
     skinWidth: number;
+    solverIterations: number;
+    restitutionThreshold: number;
 
     constructor(options?: PhysicsEngineOptions);
 

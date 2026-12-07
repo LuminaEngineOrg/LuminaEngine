@@ -4,7 +4,7 @@
 
 ---
 
-## Этап 0 — Стабилизация ядра и чистка (v1.5.0 — выполнено)
+## Этап 0 — Стабилизация ядра и чистка (v1.5.0–v1.5.1 — выполнено)
 
 - [x] Удалены все демонстрационные проекты (`exmpl/`), демо-сцена (`lumina/main.js`) и служебный мусор (`.hintrc`).
 - [x] Добавлены `package.json` (`@lumina-engine/core`), `.gitignore` и юнит-тесты (`npm test`).
@@ -12,25 +12,26 @@
 - [x] `TouchControls` переписан в универсальный настраиваемый модуль без привязки к конкретной игре.
 - [x] Исправлен жизненный цикл `GameObject` / `Component` (`onDestroy`, `removeComponent`, `dispose`) и автоматическая отписка `RigidBody`.
 - [x] Добавлен `SphereCollider` и подключена обработка `HeightfieldCollider` в `PhysicsEngine`.
+- [x] Добавлен компонент `Joint` (`weld`, `hinge`, `wheel`, `lever`, `slider`, `spring`) с поддержкой иерархии `parent-child` (`v1.5.1`).
 
 ---
 
-## Этап 1 — Архитектура сцен, событий и ресурсов (v1.6.0)
+## Этап 1 — Архитектура сцен, событий и ресурсов (v1.6.0 — выполнено)
 
 Фундамент для масштабируемых игр и бесшовной загрузки ассетов из **LuBench**.
 
-- [ ] **Scene & SceneManager**
+- [x] **Scene & SceneManager**
   - Изолированные сцены (`Scene`) с собственной иерархией `GameObject`, освещением, скайбоксом и туманом.
   - Бесшовное переключение и аддитивная загрузка сцен (`loadScene`, `unloadScene`).
-- [ ] **EventBus / Signals**
-  - Легковесная шина событий (`on`, `off`, `once`, `emit`) на уровне `Engine` и `GameObject` для слабой связанности компонентов.
-- [ ] **Fixed Timestep & TimeManager**
+- [x] **EventBus / Signals**
+  - Легковесная шина событий (`on`, `off`, `once`, `emit`) на уровне `Engine`, `Scene` и `GameObject` для слабой связанности компонентов.
+- [x] **Fixed Timestep & TimeManager**
   - Фиксированный шаг симуляции (`fixedUpdate(fixedDeltaTime)`) с аккумулятором для детерминированной физики и `timeScale` (пауза / slow-motion).
-- [ ] **AssetManager & Загрузчики**
+- [x] **AssetManager & Загрузчики**
   - Централизованный кэш текстур, геометрий, материалов, аудио и моделей (`glTF/GLB`).
   - Поддержка единого формата пакетов **LuBench Asset Format (`.luasset` / `manifest.json`)**: автоматическая загрузка меша, PBR-карт (albedo, normal, roughness, metalness, AO, emissive) и кастомных GLSL-шейдеров с описанием uniform-параметров.
-- [ ] **TypeScript-декларации (`.d.ts`)**
-  - Автогенерация или ручные типы для автодополнения в IDE и строгой интеграции с LuBench.
+- [x] **TypeScript-декларации (`.d.ts`)**
+  - Полные декларации типов для автодополнения в IDE и строгой интеграции с LuBench.
 
 ---
 

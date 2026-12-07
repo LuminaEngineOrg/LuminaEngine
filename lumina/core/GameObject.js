@@ -3,6 +3,7 @@
 // github: @Sl1dee36
 
 import * as THREE from 'three';
+import { EventBus } from './EventBus.js';
 
 let nextGameObjectId = 1;
 
@@ -16,7 +17,59 @@ export class GameObject {
         this.transform.name = name;
         this.components = [];
         this.engine = null;
+        this.scene = null;
+        this.parent = null;
+        this.children = [];
+        this.events = new EventBus();
+        this.userData = {};
         this._started = false;
+    }
+
+    on(event, listener, context = null) {
+        return this.events.on(event, listener, context);
+    }
+
+    once(event, listener, context = null) {
+        return this.events.once(event, listener, context);
+    }
+
+    off(event, listener, context) {
+        return this.events.off(event, listener, context);
+    }
+
+    emit(event, ...args) {
+        return this.events.emit(event, ...args);
+    }
+
+    addChild(child) {
+        if (!child || child === this || this.children.includes(child)) {
+            return child;
+        }
+        if (this.scene) {
+            return this.scene.addGameObject(child, this);
+        }
+        child.parent = this;
+        this.children.push(child);
+        if (child.transform && this.transform) {
+            this.transform.add(child.transform);
+        }
+        return child;
+    }
+
+    removeChild(child) {
+        const index = this.children.indexOf(child);
+        if (index === -1) return false;
+
+        if (this.scene) {
+            return this.scene.removeGameObject(child);
+        }
+
+        this.children.splice(index, 1);
+        if (child.transform && this.transform) {
+            this.transform.remove(child.transform);
+        }
+        child.parent = null;
+        return true;
     }
 
     addComponent(ComponentClass, ...args) {
@@ -64,18 +117,39 @@ export class GameObject {
         }
     }
 
+    fixedUpdate(fixedDeltaTime) {
+        if (!this.active) return;
+
+        for (const component of [...this.components]) {
+            if (component.enabled && typeof component.fixedUpdate === 'function') {
+                component.fixedUpdate(fixedDeltaTime);
+            }
+        }
+    }
+
     update(deltaTime) {
         if (!this.active) return;
 
-        for (const component of this.components) {
+        for (const component of [...this.components]) {
             if (component.enabled) {
                 component.update(deltaTime);
             }
         }
     }
 
+    lateUpdate(deltaTime) {
+        if (!this.active) return;
+
+        for (const component of [...this.components]) {
+            if (component.enabled && typeof component.lateUpdate === 'function') {
+                component.lateUpdate(deltaTime);
+            }
+        }
+    }
+
     destroy() {
         this.active = false;
+        this.events.emit('destroy', this);
         const snapshot = [...this.components];
         this.components.length = 0;
 
@@ -86,6 +160,10 @@ export class GameObject {
             component.engine = null;
         }
 
+        this.events.clear();
+        this.children.length = 0;
+        this.parent = null;
+        this.scene = null;
         this.engine = null;
         this._started = false;
     }

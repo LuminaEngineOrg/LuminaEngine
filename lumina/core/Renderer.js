@@ -57,8 +57,45 @@ export class Renderer {
         this.setSize(window.innerWidth, window.innerHeight);
     }
 
-    render() {
-        this.renderer.render(this.scene, this.camera);
+    render(sceneOverride = null, cameraOverride = null) {
+        const targetScene = sceneOverride ?? this.scene;
+        const targetCamera = cameraOverride ?? this.camera;
+        if (!targetScene || !targetCamera) return;
+        this.renderer.render(targetScene, targetCamera);
+    }
+
+    /**
+     * Render one or more Lumina Scene instances (supporting additive scene composition).
+     * @param {import('./Scene.js').Scene[]} scenes
+     * @param {import('./Scene.js').Scene|null} [primaryScene=null]
+     * @param {THREE.Camera|null} [cameraOverride=null]
+     */
+    renderScenes(scenes, primaryScene = null, cameraOverride = null) {
+        const targetCamera = cameraOverride ?? this.camera;
+        if (!targetCamera || !scenes || scenes.length === 0) return;
+
+        if (scenes.length === 1) {
+            this.renderer.render(scenes[0].threeScene, targetCamera);
+            return;
+        }
+
+        const ordered = primaryScene && scenes.includes(primaryScene)
+            ? [primaryScene, ...scenes.filter(s => s !== primaryScene)]
+            : scenes;
+
+        const prevAutoClear = this.renderer.autoClear;
+        this.renderer.autoClear = false;
+        this.renderer.clear();
+
+        for (let i = 0; i < ordered.length; i++) {
+            const scene = ordered[i];
+            if (i > 0 && scene.clearDepthOnAdditive) {
+                this.renderer.clearDepth();
+            }
+            this.renderer.render(scene.threeScene, targetCamera);
+        }
+
+        this.renderer.autoClear = prevAutoClear;
     }
 
     dispose() {

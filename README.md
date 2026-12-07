@@ -6,13 +6,16 @@
 
 ---
 
-## Возможности (v1.5.0)
+## Возможности (v1.6.0)
 
-- **Ядро Entity-Component:** `Engine`, `GameObject`, `Component` с полным жизненным циклом (`start`, `update`, `onDestroy`, `dispose`), тегами, поиском и динамическим добавлением/удалением компонентов.
-- **Рендеринг (Three.js r160+):** `Renderer` с `PCFSoftShadowMap`, `SRGBColorSpace`, управлением `pixelRatio`, автоматическим ресайзом и корректным освобождением WebGL-ресурсов.
-- **Физика:** `PhysicsEngine`, `RigidBody` (dynamic/static, масса, импульсы, силы, трение, упругость), коллайдеры `BoxCollider`, `SphereCollider`, `HeightfieldCollider` (и заготовка `MeshCollider`).
+- **Ядро Entity-Component:** `Engine`, `GameObject`, `Component` с полным жизненным циклом (`start`, `fixedUpdate`, `update`, `lateUpdate`, `onDestroy`, `dispose`), иерархией parent/child, тегами, поиском и динамическим добавлением/удалением компонентов.
+- **Сцены и управление мирами:** `Scene` (изолированная иерархия `GameObject`, освещение, скайбокс, туман, фон) и `SceneManager` (переключение сцен `single`, аддитивная загрузка `additive`, `loadScene` / `unloadScene`).
+- **События и время:** легковесная шина `EventBus` (`on`, `once`, `off`, `emit`, wildcard `*`) на `Engine`, `Scene` и `GameObject`, а также `TimeManager` с фиксированным шагом симуляции (`fixedDeltaTime`, аккумулятор, защита от спирали смерти) и `timeScale` (пауза / slow-motion).
+- **Ресурсы и LuBench:** `AssetManager` (кэш и дедупликация текстур, геометрий, материалов, аудио, glTF/GLB, пакетная предзагрузка `preload`) и `LuAssetLoader` для формата **LuBench Asset Format** (`.luasset.json`, `.luprefab.json`, `manifest.json` с PBR-картами, кастомными GLSL-шейдерами, коллайдерами и джоинтами).
+- **Рендеринг (Three.js r160+):** `Renderer` с `PCFSoftShadowMap`, `SRGBColorSpace`, аддитивной композицией сцен, управлением `pixelRatio`, автоматическим ресайзом и корректным освобождением WebGL-ресурсов.
+- **Физика:** `PhysicsEngine`, `RigidBody` (dynamic/static, масса, импульсы, силы, трение, упругость), механические `Joint` (weld, hinge, wheel, lever, slider, spring), коллайдеры `BoxCollider`, `SphereCollider`, `HeightfieldCollider` (и заготовка `MeshCollider`).
 - **Ввод:** `InputManager` (клавиатура, мышь, Pointer Lock, колёсико, виртуальный ввод) и независимый настраиваемый `TouchControls` для мобильных устройств.
-- **Чистая ESM-библиотека:** без встроенного мусора и примеров игр, с `package.json` и юнит-тестами (`npm test`).
+- **Чистая ESM-библиотека с TypeScript-типами (`.d.ts`):** строгая типизация всего публичного API, `package.json` и юнит-тесты (`npm test`).
 
 ---
 
@@ -21,21 +24,30 @@
 ```text
 LuminaEngine/
 ├── lumina/
-│   ├── index.js                  Точка входа библиотеки (экспорт API и VERSION)
+│   ├── index.js / index.d.ts     Точка входа библиотеки (экспорт API, VERSION и типы)
 │   ├── lu.version                Файл текущей версии ядра
 │   ├── core/
-│   │   ├── Component.js          Базовый класс компонентов
-│   │   ├── Engine.js             Главный игровой цикл и координатор подсистем
-│   │   ├── GameObject.js         Сущность сцены и контейнер компонентов
-│   │   ├── InputManager.js       Диспетчер ввода (клавиатура, мышь, Pointer Lock)
-│   │   ├── Renderer.js           Обертка WebGLRenderer, Scene и Camera
-│   │   └── TouchControls.js      Настраиваемый сенсорный контроллер и джойстик
+│   │   ├── Component.js/.d.ts    Базовый класс компонентов
+│   │   ├── Engine.js/.d.ts       Главный игровой цикл и координатор подсистем
+│   │   ├── EventBus.js/.d.ts     Шина событий / сигналов (on, once, off, emit)
+│   │   ├── GameObject.js/.d.ts   Сущность сцены, иерархия и контейнер компонентов
+│   │   ├── InputManager.js/.d.ts Диспетчер ввода (клавиатура, мышь, Pointer Lock)
+│   │   ├── Renderer.js/.d.ts     Обертка WebGLRenderer, Camera и композиция сцен
+│   │   ├── Scene.js/.d.ts        Изолированная сцена (объекты, свет, скайбокс, туман)
+│   │   ├── SceneManager.js/.d.ts Менеджер одиночной и аддитивной загрузки сцен
+│   │   ├── TimeManager.js/.d.ts  Фиксированный шаг (fixedUpdate), timeScale и пауза
+│   │   └── TouchControls.js/.d.ts Настраиваемый сенсорный контроллер и джойстик
+│   ├── assets/
+│   │   ├── AssetManager.js/.d.ts Централизованный кэш и загрузчик ресурсов
+│   │   └── LuAssetLoader.js/.d.ts Загрузчик пакетов LuBench (.luasset / manifest.json)
 │   └── physics/
-│       ├── Colliders.js          Collider, BoxCollider, SphereCollider, HeightfieldCollider, MeshCollider
-│       ├── PhysicsEngine.js      Дискретный симулятор физики и столкновений
-│       └── RigidBody.js          Компонент твердого тела
+│       ├── Colliders.js/.d.ts    BoxCollider, SphereCollider, HeightfieldCollider, MeshCollider
+│       ├── Joint.js/.d.ts        Механические соединения (weld, hinge, wheel, lever, slider, spring)
+│       ├── PhysicsEngine.js/.d.ts Дискретный симулятор физики и столкновений
+│       └── RigidBody.js/.d.ts    Компонент твердого тела
 ├── tests/
-│   └── core.test.js              Юнит-тесты ядра и физики
+│   ├── core.test.js              Юнит-тесты ядра, физики и джоинтов
+│   └── stage1.test.js            Юнит-тесты сцен, событий, времени и загрузчика ассетов
 ├── package.json                  Конфигурация ESM-пакета (@lumina-engine/core)
 ├── README.md                     Описание проекта
 ├── doc_ru.md                     Техническая спецификация API

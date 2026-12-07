@@ -1,6 +1,7 @@
 node_modules/
 dist/
 coverage/
+playground/
 .DS_Store
 Thumbs.db
 *.log

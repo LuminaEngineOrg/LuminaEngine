@@ -10,12 +10,24 @@ export class Component {
         this.enabled = true;
     }
 
+    get scene() {
+        return this.gameObject?.scene ?? null;
+    }
+
     start() {
         // Override in subclasses
     }
 
+    fixedUpdate(fixedDeltaTime) {
+        // Override in subclasses for deterministic physics / fixed-step logic
+    }
+
     update(deltaTime) {
         // Override in subclasses
+    }
+
+    lateUpdate(deltaTime) {
+        // Override in subclasses (e.g., camera follow after movement)
     }
 
     onDestroy() {

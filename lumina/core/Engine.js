@@ -1,117 +1,232 @@
 // lumina/core/Engine.js
+// Main game loop & subsystem coordinator
 // author: Nazaryan A.K.
 // github: @Sl1dee36
 
 import { Renderer } from './Renderer.js';
 import { PhysicsEngine } from '../physics/PhysicsEngine.js';
 import { InputManager } from './InputManager.js';
+import { EventBus } from './EventBus.js';
+import { TimeManager } from './TimeManager.js';
+import { Scene } from './Scene.js';
+import { SceneManager } from './SceneManager.js';
+import { AssetManager } from '../assets/AssetManager.js';
 
 export class Engine {
+    /**
+     * @param {string|HTMLCanvasElement|null} canvasOrId
+     * @param {Object} [options]
+     * @param {boolean} [options.headless=false] - Run without creating a WebGLRenderer (useful for tests/servers)
+     * @param {Object} [options.renderer]
+     * @param {Object} [options.physics]
+     * @param {Object} [options.input]
+     * @param {Object} [options.time]
+     * @param {Object} [options.assets]
+     * @param {number} [options.maxDeltaTime=0.1]
+     * @param {string} [options.defaultSceneName='DefaultScene']
+     */
     constructor(canvasOrId, options = {}) {
-        this.renderer = new Renderer(canvasOrId, options.renderer);
-        this.physicsEngine = new PhysicsEngine(options.physics);
-        this.inputManager = new InputManager(this.renderer.domElement, options.input);
+        this.events = new EventBus();
+        this.time = new TimeManager({
+            maxDeltaTime: options.maxDeltaTime,
+            ...(options.time ?? {}),
+            events: this.events
+        });
 
-        this.gameObjects = [];
+        this.headless = Boolean(options.headless);
+        if (this.headless) {
+            this.renderer = null;
+            this.inputManager = new InputManager(null, {
+                enablePointerLock: false,
+                ...(options.input ?? {})
+            });
+        } else {
+            this.renderer = new Renderer(canvasOrId, options.renderer);
+            this.inputManager = new InputManager(this.renderer.domElement, options.input);
+        }
+
+        this.physicsEngine = new PhysicsEngine(options.physics);
+        this.assets = new AssetManager(options.assets);
+        this.sceneManager = new SceneManager(this);
+
+        // Initialize default active scene immediately so addGameObject() works synchronously
+        const defaultScene = new Scene(options.defaultSceneName ?? 'DefaultScene', {
+            threeScene: this.renderer?.scene
+        });
+        defaultScene.engine = this;
+        defaultScene.loaded = true;
+        defaultScene.active = true;
+        this.sceneManager.loadedScenes.push(defaultScene);
+        this.sceneManager.activeScene = defaultScene;
+
         this.lastTime = performance.now();
-        this.maxDeltaTime = options.maxDeltaTime ?? 0.1;
         this.isRunning = false;
         this._rafId = null;
         this._boundGameLoop = this.gameLoop.bind(this);
     }
 
-    addGameObject(gameObject) {
-        if (this.gameObjects.includes(gameObject)) {
-            return gameObject;
+    // --- EventBus shortcuts ---
+
+    on(event, listener, context = null) {
+        return this.events.on(event, listener, context);
+    }
+
+    once(event, listener, context = null) {
+        return this.events.once(event, listener, context);
+    }
+
+    off(event, listener, context) {
+        return this.events.off(event, listener, context);
+    }
+
+    emit(event, ...args) {
+        return this.events.emit(event, ...args);
+    }
+
+    // --- Compatibility & Scene accessors ---
+
+    get activeScene() {
+        return this.sceneManager.activeScene;
+    }
+
+    get scenes() {
+        return this.sceneManager.loadedScenes;
+    }
+
+    get gameObjects() {
+        return this.activeScene ? this.activeScene.gameObjects : [];
+    }
+
+    get maxDeltaTime() {
+        return this.time.maxDeltaTime;
+    }
+
+    set maxDeltaTime(value) {
+        this.time.maxDeltaTime = Math.max(value, 0);
+    }
+
+    loadScene(sceneOrName, options = {}) {
+        return this.sceneManager.loadScene(sceneOrName, options);
+    }
+
+    unloadScene(sceneOrName, options = {}) {
+        return this.sceneManager.unloadScene(sceneOrName, options);
+    }
+
+    addGameObject(gameObject, parent = null) {
+        if (!this.activeScene) {
+            throw new Error('Engine.addGameObject: No active scene loaded.');
         }
-
-        gameObject.engine = this;
-        this.gameObjects.push(gameObject);
-
-        if (gameObject.transform) {
-            this.renderer.scene.add(gameObject.transform);
-        }
-
-        gameObject.start();
-        return gameObject;
+        return this.activeScene.addGameObject(gameObject, parent);
     }
 
     removeGameObject(gameObject) {
-        const index = this.gameObjects.indexOf(gameObject);
-        if (index === -1) return false;
-
-        this.gameObjects.splice(index, 1);
-
-        if (gameObject.transform) {
-            this.renderer.scene.remove(gameObject.transform);
-        }
-
-        gameObject.destroy();
-        return true;
+        const targetScene = gameObject?.scene ?? this.activeScene;
+        if (!targetScene) return false;
+        return targetScene.removeGameObject(gameObject);
     }
 
     findByName(name) {
-        return this.gameObjects.find(obj => obj.name === name) ?? null;
+        if (this.activeScene) {
+            const inActive = this.activeScene.findByName(name);
+            if (inActive) return inActive;
+        }
+        for (const scene of this.sceneManager.loadedScenes) {
+            if (scene === this.activeScene) continue;
+            const found = scene.findByName(name);
+            if (found) return found;
+        }
+        return null;
     }
 
     findByTag(tag) {
-        return this.gameObjects.filter(obj => obj.tag === tag);
+        const results = [];
+        for (const scene of this.sceneManager.loadedScenes) {
+            results.push(...scene.findByTag(tag));
+        }
+        return results;
     }
 
     setRenderMode(wireframeEnabled) {
-        this.renderer.scene.traverse((child) => {
-            if (!child.isMesh || !child.material) return;
-            if (Array.isArray(child.material)) {
-                child.material.forEach(mat => { mat.wireframe = wireframeEnabled; });
-            } else {
-                child.material.wireframe = wireframeEnabled;
-            }
-        });
+        for (const scene of this.sceneManager.loadedScenes) {
+            scene.setWireframe(wireframeEnabled);
+        }
     }
+
+    // --- Main Loop ---
 
     start() {
         if (this.isRunning) return;
         this.isRunning = true;
         this.lastTime = performance.now();
-        this._rafId = requestAnimationFrame(this._boundGameLoop);
+        this.events.emit('engine:start', this);
+        if (typeof requestAnimationFrame === 'function') {
+            this._rafId = requestAnimationFrame(this._boundGameLoop);
+        }
     }
 
     stop() {
+        if (!this.isRunning && this._rafId === null) return;
         this.isRunning = false;
-        if (this._rafId !== null) {
+        if (this._rafId !== null && typeof cancelAnimationFrame === 'function') {
             cancelAnimationFrame(this._rafId);
             this._rafId = null;
         }
+        this.events.emit('engine:stop', this);
+    }
+
+    /**
+     * Execute one deterministic engine tick given raw frame delta in seconds.
+     * Runs fixed-timestep physics + fixedUpdate, then variable update, lateUpdate, render, and input reset.
+     * @param {number} rawDeltaSeconds
+     */
+    step(rawDeltaSeconds) {
+        const tick = this.time.advance(rawDeltaSeconds);
+
+        for (let i = 0; i < tick.fixedSteps; i++) {
+            this.physicsEngine.update(tick.fixedDeltaTime);
+            this.sceneManager.fixedUpdate(tick.fixedDeltaTime);
+            this.events.emit('engine:fixedUpdate', tick.fixedDeltaTime);
+        }
+
+        this.sceneManager.update(tick.deltaTime);
+        this.events.emit('engine:update', tick.deltaTime, tick.unscaledDeltaTime);
+        this.sceneManager.lateUpdate(tick.deltaTime);
+
+        if (this.renderer) {
+            const activeScenes = this.sceneManager.getActiveScenes();
+            if (activeScenes.length > 0) {
+                this.renderer.renderScenes(activeScenes, this.activeScene);
+            } else {
+                this.renderer.render();
+            }
+        }
+
+        this.inputManager.lateUpdate();
+        return tick;
     }
 
     gameLoop(currentTime = performance.now()) {
         if (!this.isRunning) return;
 
-        this._rafId = requestAnimationFrame(this._boundGameLoop);
-
-        let deltaTime = (currentTime - this.lastTime) / 1000;
-        this.lastTime = currentTime;
-
-        if (deltaTime < 0) deltaTime = 0;
-        if (deltaTime > this.maxDeltaTime) deltaTime = this.maxDeltaTime;
-
-        this.physicsEngine.update(deltaTime);
-
-        for (const obj of [...this.gameObjects]) {
-            obj.update(deltaTime);
+        if (typeof requestAnimationFrame === 'function') {
+            this._rafId = requestAnimationFrame(this._boundGameLoop);
         }
 
-        this.renderer.render();
-        this.inputManager.lateUpdate();
+        const rawDelta = (currentTime - this.lastTime) / 1000;
+        this.lastTime = currentTime;
+
+        this.step(rawDelta);
     }
 
     dispose() {
         this.stop();
-        for (const obj of [...this.gameObjects]) {
-            this.removeGameObject(obj);
-        }
+        this.events.emit('engine:dispose', this);
+        this.sceneManager.dispose();
+        this.assets.dispose();
         this.inputManager.dispose();
-        this.renderer.dispose();
+        this.renderer?.dispose();
+        this.events.clear();
     }
 }
 

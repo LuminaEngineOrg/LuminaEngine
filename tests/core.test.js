@@ -28,7 +28,7 @@ class CounterComponent extends Component {
 }
 
 test('VERSION is exported', () => {
-    assert.equal(VERSION, '1.5.1');
+    assert.equal(VERSION, '1.6.0');
 });
 
 test('GameObject lifecycle: addComponent, start, update, removeComponent, destroy', () => {

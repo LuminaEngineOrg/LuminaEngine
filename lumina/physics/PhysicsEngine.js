@@ -22,11 +22,22 @@ export class PhysicsEngine {
         }
     }
 
+    _isBodyActive(body) {
+        if (!body || !body.enabled) return false;
+        if (body.gameObject) {
+            if (!body.gameObject.active) return false;
+            if (body.gameObject.scene && (!body.gameObject.scene.active || !body.gameObject.scene.loaded)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     update(deltaTime) {
         if (deltaTime > 0.1) deltaTime = 0.1;
 
         for (const body of this.rigidBodies) {
-            if (!body.enabled || body.bodyType === 'static') continue;
+            if (!this._isBodyActive(body) || body.bodyType === 'static') continue;
 
             if (body.bodyType === 'dynamic' && body.useGravity) {
                 body.velocity.y += this.gravity * deltaTime;
@@ -93,7 +104,7 @@ export class PhysicsEngine {
         if (!body.collider || !body.collider.enabled) return collisions;
 
         for (const otherBody of this.rigidBodies) {
-            if (otherBody === body || !otherBody.enabled || !otherBody.collider || !otherBody.collider.enabled) {
+            if (otherBody === body || !this._isBodyActive(otherBody) || !otherBody.collider || !otherBody.collider.enabled) {
                 continue;
             }
 

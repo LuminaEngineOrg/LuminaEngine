@@ -1,4 +1,4 @@
-# Техническая документация LuminaEngine (v1.5.0)
+# Техническая документация LuminaEngine (v1.6.0)
 
 Данный документ описывает архитектуру и публичное API веб-движка **LuminaEngine**.
 
@@ -6,28 +6,35 @@
 
 ## 1. Архитектурный обзор
 
-LuminaEngine построен поверх Three.js и реализует компонентную архитектуру (Entity-Component) с дискретным физическим симулятором и диспетчером ввода.
+LuminaEngine построен поверх Three.js и реализует компонентную архитектуру (Entity-Component) с менеджером сцен, шиной событий, фиксированным шагом симуляции, кэширующим загрузчиком ресурсов (включая пакеты **LuBench**), физической подсистемой и диспетчером ввода.
 
-### Порядок выполнения игрового цикла (`Engine.gameLoop`)
+### Порядок выполнения игрового цикла (`Engine.gameLoop` / `Engine.step`)
 
 ```text
 [ requestAnimationFrame ]
           │
           ▼
-[ Расчет deltaTime с ограничением maxDeltaTime (по умолчанию 0.1 с) ]
+[ TimeManager.advance(rawDelta) ]
+  ├── Ограничение maxDeltaTime (по умолчанию 0.1 с)
+  ├── Применение timeScale / paused (scaled deltaTime)
+  └── Накопление аккумулятора и расчёт числа шагов fixedSteps (cap: maxFixedSteps)
           │
-          ▼
-[ PhysicsEngine.update(deltaTime) ]
-  ├── Гравитация для dynamic-тел
+          ▼ (повторяется fixedSteps раз с шагом fixedDeltaTime)
+[ PhysicsEngine.update(fixedDeltaTime) ]
+  ├── Гравитация для активных dynamic-тел активных сцен
   ├── Перемещение и коллизии по осям Y → X → Z (Box / Sphere / Heightfield)
   └── Поверхностное трение X/Z при isGrounded
+[ SceneManager.fixedUpdate(fixedDeltaTime) ]
+  └── Вызов Component.fixedUpdate(fixedDeltaTime) для всех активных сцен
           │
           ▼
-[ GameObject.update(deltaTime) для всех активных сущностей ]
-  └── Вызов Component.update(deltaTime) для всех enabled-компонентов
+[ SceneManager.update(deltaTime) ]
+  └── Вызов Component.update(deltaTime) для всех активных сущностей
+[ SceneManager.lateUpdate(deltaTime) ]
+  └── Вызов Component.lateUpdate(deltaTime)
           │
           ▼
-[ Renderer.render() ]
+[ Renderer.renderScenes(activeScenes, activeScene) ]
           │
           ▼
 [ InputManager.lateUpdate() ]
@@ -144,3 +151,42 @@ const touch = new TouchControls(engine.inputManager, {
 ### 3.3 `PhysicsEngine` (`lumina/physics/PhysicsEngine.js`)
 - Опции: `gravity` (`-20.0`), `skinWidth` (`0.02`).
 - Поддерживает пары столкновений: Box–Box, Sphere–Sphere, Sphere–Box, а также Box/Sphere против `HeightfieldCollider`.
+- Автоматически пропускает неактивные `GameObject` и тела из неактивных/выгруженных сцен.
+
+### 3.4 `Joint` (`lumina/physics/Joint.js`)
+- Механические соединения и риги: `'weld' | 'hinge' | 'wheel' | 'lever' | 'slider' | 'spring'` с поддержкой `parent`, `anchor`, `axis`, `steerAxis`, `minLimit`/`maxLimit` и `linkedSource`.
+
+---
+
+## 4. Сцены, события и время (v1.6.0)
+
+### 4.1 `Scene` (`lumina/core/Scene.js`) и `SceneManager` (`lumina/core/SceneManager.js`)
+- `new Scene(name, options)` — изолированная сцена со своим `threeScene`, иерархией `GameObject`, освещением (`addLight`, `removeLight`, `addDefaultLighting`), фоном (`setBackground`), скайбоксом (`setSkybox`), картой окружения (`setEnvironment`) и туманом (`setFog`, `clearFog`).
+- `engine.sceneManager.register(name, sceneOrFactory)` — регистрация сцены или фабрики.
+- `await engine.loadScene(sceneOrName, { mode: 'single' | 'additive', setActive, disposePrevious })` — переключение или аддитивная загрузка сцены.
+- `await engine.unloadScene(sceneOrName, { dispose: true })` — выгрузка сцены с освобождением ресурсов и отпиской физических тел.
+
+### 4.2 `EventBus` (`lumina/core/EventBus.js`)
+- Доступен отдельно, а также встроен в `Engine`, `Scene` и `GameObject` (`on`, `once`, `off`, `emit`).
+- `on` и `once` возвращают функцию отписки `unsubscribe()`. Поддерживается wildcard-подписка `'*'`.
+
+### 4.3 `TimeManager` (`lumina/core/TimeManager.js`)
+- Доступен через `engine.time`.
+- Параметры: `fixedDeltaTime` (`1 / 60`), `maxDeltaTime` (`0.1`), `maxFixedSteps` (`8`), `timeScale` (`1.0`).
+- Методы: `setTimeScale(scale)`, `pause()`, `resume()`, `togglePause()`, `advance(rawDeltaSeconds)`, `reset()`.
+- Свойства: `deltaTime`, `unscaledDeltaTime`, `elapsedTime`, `unscaledElapsedTime`, `fixedTime`, `alpha`, `fps`.
+
+---
+
+## 5. Подсистема ресурсов (`lumina/assets`)
+
+### 5.1 `AssetManager` (`lumina/assets/AssetManager.js`)
+- Доступен через `engine.assets`.
+- Кэширует и дедуплицирует параллельные загрузки: `loadTexture`, `loadModel` / `instantiateModel` (`glTF/GLB`), `loadAudio`, `loadJSON`, `loadText`, `loadLuAsset`, а также ручную регистрацию `registerGeometry`, `registerMaterial`, `registerLoader`.
+- Пакетная предзагрузка `preload(items, onProgress)` и очистка памяти `unload(type, key)` / `clear(type?)` / `dispose()`.
+
+### 5.2 `LuAssetLoader` (`lumina/assets/LuAssetLoader.js`)
+- Поддерживает оба формата пакетов **LuBench**:
+  1. Нативный экспорт LuBench (`.luasset.json` / `.luprefab.json` с `objects`, `evaluatedMesh`, `lods`, `textures`, `shaders`, `physics`, `joint`).
+  2. Пакетный `manifest.json` со ссылками на внешние меши (`.glb`/`.gltf`), PBR-карты (`albedo`, `normal`, `roughness`, `metalness`, `ao`, `height`, `emissive`) и внешние/встроенные GLSL-шейдеры с описанием uniform-параметров (`float`, `int`, `bool`, `vec2`, `vec3`, `vec4`, `color`, `texture`).
+- Возвращает `LuAssetBundle` с методом `bundle.instantiate({ target: engineOrScene })`, создающим готовые `GameObject` с материалами, коллайдерами, `RigidBody` и связанными `Joint`.

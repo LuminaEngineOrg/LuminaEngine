@@ -53,17 +53,21 @@
   },
   "files": [
     "lumina/",
+    "dist/",
     "README.md",
     "doc_ru.md",
     "ROADMAP.md"
   ],
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "build": "node scripts/build.mjs",
+    "build:release": "node scripts/build.mjs --release"
   },
   "peerDependencies": {
     "three": ">=0.160.0"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "three": "^0.170.0"
   },
   "keywords": [

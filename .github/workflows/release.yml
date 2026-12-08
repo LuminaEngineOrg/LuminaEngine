@@ -4,20 +4,26 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v2.0.0)'
+        required: true
+        type: string
 
 permissions:
   contents: write
   id-token: write
 
 jobs:
-  publish:
+  build-and-release:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22.x'
@@ -32,14 +38,23 @@ jobs:
       - name: Verify TypeScript declarations
         run: npx --yes -p typescript -p @types/three tsc --noEmit --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck lumina/index.d.ts
 
+      - name: Build LuminaEngine bundles & release archives
+        run: npm run build:release
+
       - name: Publish to npm
         if: ${{ secrets.NPM_TOKEN != '' }}
         run: npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: Create GitHub Release
+      - name: Create GitHub Release with built assets
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: LuminaEngine ${{ inputs.tag || github.ref_name }}
           generate_release_notes: true
-
+          files: |
+            release/LuminaEngine-*.zip
+            release/lumina-engine-core-*.tgz
+            release/lumina-engine-*.js
+            release/SHA256SUMS.txt

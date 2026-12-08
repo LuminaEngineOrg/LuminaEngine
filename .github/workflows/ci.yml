@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  test-and-verify:
+  test-and-build:
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -32,6 +32,8 @@ jobs:
       - name: Verify TypeScript declarations
         run: npx --yes -p typescript -p @types/three tsc --noEmit --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck lumina/index.d.ts
 
+      - name: Build engine bundles and release archives
+        run: npm run build:release
+
       - name: Verify npm package tarball
         run: npm pack --dry-run
-

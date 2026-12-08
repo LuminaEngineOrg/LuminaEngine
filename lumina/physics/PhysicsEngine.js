@@ -1,13 +1,16 @@
 // lumina/physics/PhysicsEngine.js
-// Oriented rigid-body contact-manifold impulse solver:
-// - 15-axis OBB vs OBB SAT with support-patch CoM overhang/ledge tipping
-// - Exact Sphere vs OBB and Sphere vs Sphere
-// - Multi-corner OBB vs Heightfield terrain with real slope tilting & tumbling
-// - Full rigid-body linear + angular impulses (normal + Coulomb friction + wheel rim velocity)
+// Physics 2.0 solver:
+// - Spatial Broadphase (SpatialHashGrid & Octree)
+// - Oriented rigid-body contact manifolds (OBB SAT, Sphere, Capsule, Heightfield, Static BVH MeshCollider)
+// - Collision layers & bitmasks + Trigger lifecycle (onTriggerEnter / onTriggerStay / onTriggerExit)
+// - Unified spatial queries: raycast, raycastAll, sphereCast, overlapSphere, overlapBox
 // author: Nazaryan A.K.
 // github: @Sl1dee36
 
 import * as THREE from 'three';
+import { SpatialHashGrid, Octree } from './Broadphase.js';
+import { closestPointOnTriangle } from './BVH.js';
+import { CollisionLayers } from './Colliders.js';
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const LOCAL_FACE_AXES = [
@@ -19,7 +22,89 @@ const LOCAL_FACE_AXES = [
     new THREE.Vector3(0, 0, -1)
 ];
 
+function closestPointOnSegment(p, a, b, out = new THREE.Vector3()) {
+    const ab = b.clone().sub(a);
+    const lenSq = ab.lengthSq();
+    if (lenSq < 1e-10) return out.copy(a);
+    const t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / lenSq));
+    return out.copy(a).addScaledVector(ab, t);
+}
+
+/**
+ * Closest points between two 3D line segments [p1, q1] and [p2, q2] (Ericson).
+ */
+function closestPointsBetweenSegments(p1, q1, p2, q2) {
+    const d1 = q1.clone().sub(p1);
+    const d2 = q2.clone().sub(p2);
+    const r = p1.clone().sub(p2);
+    const a = d1.lengthSq();
+    const e = d2.lengthSq();
+    const f = d2.dot(r);
+
+    let s = 0;
+    let t = 0;
+
+    if (a <= 1e-10 && e <= 1e-10) {
+        return { c1: p1.clone(), c2: p2.clone() };
+    }
+    if (a <= 1e-10) {
+        t = Math.max(0, Math.min(1, f / e));
+    } else {
+        const c = d1.dot(r);
+        if (e <= 1e-10) {
+            s = Math.max(0, Math.min(1, -c / a));
+        } else {
+            const b = d1.dot(d2);
+            const denom = a * e - b * b;
+            if (denom > 1e-10) {
+                s = Math.max(0, Math.min(1, (b * f - c * e) / denom));
+            } else {
+                s = 0;
+            }
+            t = (b * s + f) / e;
+            if (t < 0) {
+                t = 0;
+                s = Math.max(0, Math.min(1, -c / a));
+            } else if (t > 1) {
+                t = 1;
+                s = Math.max(0, Math.min(1, (b - c) / a));
+            }
+        }
+    }
+
+    return {
+        c1: p1.clone().addScaledVector(d1, s),
+        c2: p2.clone().addScaledVector(d2, t)
+    };
+}
+
+function normalizeQueryOptions(layerMaskOrOptions) {
+    if (typeof layerMaskOrOptions === 'number') {
+        return {
+            layerMask: layerMaskOrOptions,
+            includeTriggers: false,
+            ignoreBodies: null
+        };
+    }
+    const opts = layerMaskOrOptions ?? {};
+    return {
+        layerMask: opts.layerMask ?? CollisionLayers.ALL,
+        includeTriggers: Boolean(opts.includeTriggers ?? false),
+        ignoreBodies: opts.ignoreBodies ?? null
+    };
+}
+
 export class PhysicsEngine {
+    /**
+     * @param {Object} [options]
+     * @param {number} [options.gravity=-20.0]
+     * @param {number} [options.skinWidth=0.005]
+     * @param {number} [options.solverIterations=5]
+     * @param {number} [options.restitutionThreshold=0.8]
+     * @param {number} [options.maxAngularSpeed=22.0]
+     * @param {'hash'|'octree'|'none'} [options.broadphase='hash']
+     * @param {Object} [options.broadphaseOptions]
+     */
     constructor(options = {}) {
         this.rigidBodies = [];
         this.gravity = options.gravity ?? -20.0;
@@ -27,11 +112,32 @@ export class PhysicsEngine {
         this.solverIterations = Math.max(Math.floor(options.solverIterations ?? 5), 1);
         this.restitutionThreshold = options.restitutionThreshold ?? 0.8;
         this.maxAngularSpeed = options.maxAngularSpeed ?? 22.0;
+
+        this.broadphaseType = options.broadphase ?? 'hash';
+        this.broadphase = this._createBroadphase(this.broadphaseType, options.broadphaseOptions);
+
+        /** @type {Map<string, { bodyA: any, bodyB: any }>} */
+        this._activeTriggers = new Map();
+        this._broadphaseDirty = true;
+    }
+
+    _createBroadphase(type, opts = {}) {
+        if (type === 'octree') return new Octree(opts);
+        if (type === 'none') return null;
+        return new SpatialHashGrid(opts);
+    }
+
+    setBroadphase(type, options = {}) {
+        this.broadphaseType = type;
+        this.broadphase = this._createBroadphase(type, options);
+        this._broadphaseDirty = true;
+        return this;
     }
 
     addRigidBody(body) {
         if (!this.rigidBodies.includes(body)) {
             this.rigidBodies.push(body);
+            this._broadphaseDirty = true;
         }
     }
 
@@ -39,6 +145,16 @@ export class PhysicsEngine {
         const index = this.rigidBodies.indexOf(body);
         if (index > -1) {
             this.rigidBodies.splice(index, 1);
+            this._broadphaseDirty = true;
+
+            // Emit trigger exit for any active trigger pairs involving this body
+            for (const [key, pair] of [...this._activeTriggers.entries()]) {
+                if (pair.bodyA === body || pair.bodyB === body) {
+                    this._activeTriggers.delete(key);
+                    pair.bodyA.handleTrigger?.('exit', pair.bodyB);
+                    pair.bodyB.handleTrigger?.('exit', pair.bodyA);
+                }
+            }
         }
     }
 
@@ -51,6 +167,37 @@ export class PhysicsEngine {
             }
         }
         return true;
+    }
+
+    _getBodyWorldAABB(body) {
+        return body.collider.getWorldAABB(
+            body.position,
+            body.transform.quaternion,
+            body.transform.scale
+        );
+    }
+
+    _triggerPairKey(bodyA, bodyB) {
+        const idA = bodyA.gameObject?.id ?? 0;
+        const idB = bodyB.gameObject?.id ?? 0;
+        return idA < idB ? `${idA}:${idB}` : `${idB}:${idA}`;
+    }
+
+    _rebuildBroadphaseForBodies(activeBodies) {
+        if (!this.broadphase) return;
+        const items = [];
+        for (const body of activeBodies) {
+            if (!body.collider || !body.collider.enabled) continue;
+            items.push({ body, box: this._getBodyWorldAABB(body) });
+        }
+        this.broadphase.rebuild(items);
+        this._broadphaseDirty = false;
+    }
+
+    _ensureBroadphaseReady() {
+        if (!this.broadphase || !this._broadphaseDirty) return;
+        const activeBodies = this.rigidBodies.filter(b => this._isBodyActive(b));
+        this._rebuildBroadphaseForBodies(activeBodies);
     }
 
     update(deltaTime) {
@@ -84,7 +231,6 @@ export class PhysicsEngine {
 
             body.position.addScaledVector(body.velocity, deltaTime);
 
-            // Integrate angular velocity into transform quaternion before contact detection
             if (body.hasRotationalDynamics()) {
                 if (body.angularDamping > 0) {
                     body.angularVelocity.multiplyScalar(Math.max(0, 1 - body.angularDamping * deltaTime));
@@ -109,49 +255,76 @@ export class PhysicsEngine {
             }
         }
 
-        // 2. Iterative contact manifold resolution (depenetration + linear/angular impulses)
-        /** @type {Map<string, { bodyA: any, bodyB: any, axis: 'X'|'Y'|'Z' }>} */
-        const collidedPairs = new Map();
-
-        const count = activeBodies.length;
-        for (let iter = 0; iter < this.solverIterations; iter++) {
-            for (let i = 0; i < count; i++) {
-                const bodyA = activeBodies[i];
-                if (!bodyA.collider || !bodyA.collider.enabled) continue;
-
-                for (let j = i + 1; j < count; j++) {
-                    const bodyB = activeBodies[j];
-                    if (!bodyB.collider || !bodyB.collider.enabled) continue;
-
-                    const isDynA = bodyA.bodyType === 'dynamic';
-                    const isDynB = bodyB.bodyType === 'dynamic';
-                    if (!isDynA && !isDynB) continue;
-
-                    const contacts = this._computeContacts(bodyA, bodyB);
-                    if (!contacts || contacts.length === 0) continue;
-
-                    const pairKey = `${i}:${j}`;
-                    if (!collidedPairs.has(pairKey)) {
-                        collidedPairs.set(pairKey, {
-                            bodyA,
-                            bodyB,
-                            axis: this._dominantAxis(contacts[0].normal)
-                        });
-                    }
-
-                    if (bodyA.collider.isTrigger || bodyB.collider.isTrigger) {
-                        continue;
-                    }
-
-                    const weight = 1 / contacts.length;
-                    for (const contact of contacts) {
-                        this._resolveContact(bodyA, bodyB, contact, deltaTime, weight, iter === 0);
-                    }
+        // 2. Spatial Broadphase candidate pair generation (O(n) instead of O(n^2))
+        let candidatePairs;
+        if (this.broadphase) {
+            this._rebuildBroadphaseForBodies(activeBodies);
+            candidatePairs = this.broadphase.getCandidatePairs();
+        } else {
+            candidatePairs = [];
+            for (let i = 0; i < activeBodies.length; i++) {
+                const a = activeBodies[i];
+                if (!a.collider || !a.collider.enabled) continue;
+                for (let j = i + 1; j < activeBodies.length; j++) {
+                    const b = activeBodies[j];
+                    if (!b.collider || !b.collider.enabled) continue;
+                    candidatePairs.push([a, b, i, j]);
                 }
             }
         }
 
-        // 3. Post-solve ground damping & resting stability
+        // Filter candidate pairs by motion type and collision layer bitmasks
+        const activePairs = [];
+        for (const pair of candidatePairs) {
+            const bodyA = pair[0];
+            const bodyB = pair[1];
+            const isTriggerPair = bodyA.collider.isTrigger || bodyB.collider.isTrigger;
+            const isDynA = bodyA.bodyType === 'dynamic';
+            const isDynB = bodyB.bodyType === 'dynamic';
+            if (!isDynA && !isDynB && !isTriggerPair) continue;
+            if (!bodyA.collider.canCollideWith(bodyB.collider)) continue;
+            activePairs.push(pair);
+        }
+
+        // 3. Iterative narrowphase & impulse resolution + trigger overlap detection
+        /** @type {Map<string, { bodyA: any, bodyB: any, axis: 'X'|'Y'|'Z' }>} */
+        const collidedPairs = new Map();
+        /** @type {Map<string, { bodyA: any, bodyB: any }>} */
+        const currentTriggers = new Map();
+
+        for (let iter = 0; iter < this.solverIterations; iter++) {
+            for (const [bodyA, bodyB, idxA, idxB] of activePairs) {
+                const isTriggerPair = bodyA.collider.isTrigger || bodyB.collider.isTrigger;
+                if (isTriggerPair && iter > 0) continue; // triggers only need 1 overlap check per step
+
+                const contacts = this._computeContacts(bodyA, bodyB);
+                if (!contacts || contacts.length === 0) continue;
+
+                if (isTriggerPair) {
+                    const tKey = this._triggerPairKey(bodyA, bodyB);
+                    if (!currentTriggers.has(tKey)) {
+                        currentTriggers.set(tKey, { bodyA, bodyB });
+                    }
+                    continue;
+                }
+
+                const pairKey = `${idxA}:${idxB}`;
+                if (!collidedPairs.has(pairKey)) {
+                    collidedPairs.set(pairKey, {
+                        bodyA,
+                        bodyB,
+                        axis: this._dominantAxis(contacts[0].normal)
+                    });
+                }
+
+                const weight = 1 / contacts.length;
+                for (const contact of contacts) {
+                    this._resolveContact(bodyA, bodyB, contact, deltaTime, weight, iter === 0);
+                }
+            }
+        }
+
+        // 4. Post-solve ground damping & resting stability
         for (const body of activeBodies) {
             if (body.bodyType !== 'dynamic') continue;
 
@@ -176,12 +349,10 @@ export class PhysicsEngine {
                         body.velocity.copy(body.groundVelocity).add(normalPart).add(tangentPart);
                     }
 
-                    // Resting angular damping & face settling for stably supported boxes (never while overhanging a ledge!)
                     if (!body._isOverhanging && !body.lockRotation && body.collider?.type === 'box') {
                         const restAngDamp = Math.pow(0.76, deltaTime * 60);
                         body.angularVelocity.multiplyScalar(restAngDamp);
 
-                        // Gently settle nearest local face normal flush with groundNormal when resting & slow
                         if (body.alignToSurface && body.angularVelocity.lengthSq() < 2.5) {
                             const nearestFace = this._findNearestFaceNormal(body.transform.quaternion, body.groundNormal);
                             const cosAngle = nearestFace.dot(body.groundNormal);
@@ -199,7 +370,6 @@ export class PhysicsEngine {
                     }
                 }
 
-                // Settle tiny micro-velocities on flat static ground when not overhanging
                 if (!body._isOverhanging && body.groundNormal.y > 0.98 && body.groundVelocity.lengthSq() < 1e-6) {
                     if (Math.abs(body.velocity.x) < 0.03) body.velocity.x = 0;
                     if (Math.abs(body.velocity.z) < 0.03) body.velocity.z = 0;
@@ -211,11 +381,33 @@ export class PhysicsEngine {
             }
         }
 
-        // 4. Dispatch collision callbacks once per collided pair
+        // 5. Dispatch collision callbacks
         for (const { bodyA, bodyB, axis } of collidedPairs.values()) {
             bodyA.handleCollisions([bodyB], axis);
             bodyB.handleCollisions([bodyA], axis);
         }
+
+        // 6. Dispatch trigger lifecycle events (Enter / Stay / Exit)
+        for (const [key, pair] of currentTriggers.entries()) {
+            if (!this._activeTriggers.has(key)) {
+                this._activeTriggers.set(key, pair);
+                pair.bodyA.handleTrigger('enter', pair.bodyB);
+                pair.bodyB.handleTrigger('enter', pair.bodyA);
+            } else {
+                pair.bodyA.handleTrigger('stay', pair.bodyB);
+                pair.bodyB.handleTrigger('stay', pair.bodyA);
+            }
+        }
+        for (const [key, pair] of [...this._activeTriggers.entries()]) {
+            if (!currentTriggers.has(key)) {
+                this._activeTriggers.delete(key);
+                pair.bodyA.handleTrigger('exit', pair.bodyB);
+                pair.bodyB.handleTrigger('exit', pair.bodyA);
+            }
+        }
+
+        // Keep broadphase fresh for post-step spatial queries
+        this._broadphaseDirty = true;
     }
 
     _findNearestFaceNormal(quaternion, targetNormal) {
@@ -248,7 +440,24 @@ export class PhysicsEngine {
         const totalInvMass = invMassA + invMassB;
         if (totalInvMass <= 0) return;
 
-        // 1. Positional separation (depenetration)
+        // Smooth step-up for character CapsuleCollider hitting a low vertical step edge
+        if (
+            isFirstIter &&
+            bodyA.collider.type === 'capsule' &&
+            invMassA > 0 &&
+            Math.abs(normal.y) < 0.35 &&
+            bodyA.collider.stepHeight > 0
+        ) {
+            const capBottomY = bodyA.position.y + bodyA.collider.offset.y - bodyA.collider.height * 0.5;
+            const otherTopY = this._getBodyWorldAABB(bodyB).max.y;
+            const stepDelta = otherTopY - capBottomY;
+            if (stepDelta > 0.01 && stepDelta <= bodyA.collider.stepHeight) {
+                bodyA.position.y += stepDelta + 0.005;
+                bodyA.isGrounded = true;
+                return;
+            }
+        }
+
         const correction = Math.max(depth, 0) * posWeight;
         if (correction > 0) {
             if (invMassA > 0) {
@@ -259,7 +468,6 @@ export class PhysicsEngine {
             }
         }
 
-        // 2. Grounded detection & supporting surface velocity
         const vRimA = bodyA.getSurfaceVelocityAt(point);
         const vRimB = bodyB.getSurfaceVelocityAt(point);
 
@@ -282,7 +490,6 @@ export class PhysicsEngine {
         const invIA = bodyA.getInverseInertia();
         const invIB = bodyB.getInverseInertia();
 
-        // 3. Relative velocity at contact point (includes angular velocity w x r)
         const relVel = bodyA.velocity.clone().add(vRimA).sub(bodyB.velocity).sub(vRimB);
         const velAlongNormal = relVel.dot(normal);
 
@@ -308,13 +515,10 @@ export class PhysicsEngine {
             if (invIB > 0) bodyB.angularVelocity.addScaledVector(rBCrossN, -j * invIB);
         }
 
-        // 4. Overhang / ledge tipping torque: if a box's CoM hangs past the supporting edge,
-        // apply true gravity-induced fulcrum torque even when resting at zero vertical speed
         if (isFirstIter && contact.overhangA && invMassA > 0 && invIA > 0 && bodyA.useGravity) {
             bodyA._isOverhanging = true;
             const gSupport = bodyA.mass * Math.abs(this.gravity) * deltaTime * posWeight;
             bodyA.angularVelocity.addScaledVector(rACrossN, gSupport * invIA);
-            // Slight horizontal roll-off acceleration as the CoM falls past the fulcrum edge
             bodyA.velocity.addScaledVector(contact.overhangA, Math.abs(this.gravity) * deltaTime * 0.45);
         }
         if (isFirstIter && contact.overhangB && invMassB > 0 && invIB > 0 && bodyB.useGravity) {
@@ -324,7 +528,6 @@ export class PhysicsEngine {
             bodyB.velocity.addScaledVector(contact.overhangB, Math.abs(this.gravity) * deltaTime * 0.45);
         }
 
-        // 5. Tangential Coulomb friction impulse & rotational coupling
         const mu = Math.max(bodyA.friction, bodyB.friction);
         const hasSpin = bodyA.angularVelocity.lengthSq() > 1e-6 || bodyB.angularVelocity.lengthSq() > 1e-6;
         const effectiveMu = mu > 0 ? mu : (hasSpin ? 0.45 : 0);
@@ -332,7 +535,6 @@ export class PhysicsEngine {
         const normalImpulseForFriction = j > 0 ? j : (correction > 0 ? (0.35 * posWeight) / totalInvMass : 0);
 
         if (effectiveMu > 0 && normalImpulseForFriction > 0) {
-            // Re-evaluate contact velocity after normal impulse
             const postRimA = bodyA.getSurfaceVelocityAt(point);
             const postRimB = bodyB.getSurfaceVelocityAt(point);
             const postRelVel = bodyA.velocity.clone().add(postRimA).sub(bodyB.velocity).sub(postRimB);
@@ -365,58 +567,94 @@ export class PhysicsEngine {
         }
     }
 
-    /**
-     * Compute one or more contact manifolds between bodyA and bodyB.
-     * Returned normals ALWAYS point from bodyB toward bodyA (direction to separate A from B).
-     * @returns {Array<{ normal: THREE.Vector3, depth: number, point: THREE.Vector3, overhangA?: THREE.Vector3, overhangB?: THREE.Vector3 }> | null}
-     */
-    _computeContacts(bodyA, bodyB) {
-        const colA = bodyA.collider;
-        const colB = bodyB.collider;
+    // =========================================================================
+    // NARROWPHASE CONTACT MANIFOLDS
+    // =========================================================================
 
-        // Heightfield collisions (multi-corner for OBBs!)
-        if (colB.type === 'heightfield' && colA.type === 'box') {
-            return this._contactsBoxHeightfield(bodyA, colB);
+    _computeContacts(bodyA, bodyB) {
+        const tA = bodyA.collider.type;
+        const tB = bodyB.collider.type;
+
+        // Static BVH MeshCollider pairs
+        if (tB === 'mesh' && (tA === 'sphere' || tA === 'capsule' || tA === 'box')) {
+            return this._contactsVsMesh(bodyA, bodyB);
         }
-        if (colA.type === 'heightfield' && colB.type === 'box') {
-            const list = this._contactsBoxHeightfield(bodyB, colA);
+        if (tA === 'mesh' && (tB === 'sphere' || tB === 'capsule' || tB === 'box')) {
+            const list = this._contactsVsMesh(bodyB, bodyA);
             if (!list) return null;
             for (const c of list) c.normal.negate();
             return list;
         }
-        if (colB.type === 'heightfield' && colA.type === 'sphere') {
-            const c = this._contactSphereHeightfield(colA, bodyA.position, colB);
+
+        // Heightfield pairs
+        if (tB === 'heightfield') {
+            if (tA === 'box') return this._contactsBoxHeightfield(bodyA, bodyB.collider);
+            if (tA === 'sphere') {
+                const c = this._contactSphereHeightfield(bodyA.collider, bodyA.position, bodyB.collider);
+                return c ? [c] : null;
+            }
+            if (tA === 'capsule') {
+                const c = this._contactCapsuleHeightfield(bodyA, bodyB.collider);
+                return c ? [c] : null;
+            }
+        }
+        if (tA === 'heightfield') {
+            let list = null;
+            if (tB === 'box') list = this._contactsBoxHeightfield(bodyB, bodyA.collider);
+            else if (tB === 'sphere') {
+                const c = this._contactSphereHeightfield(bodyB.collider, bodyB.position, bodyA.collider);
+                if (c) list = [c];
+            } else if (tB === 'capsule') {
+                const c = this._contactCapsuleHeightfield(bodyB, bodyA.collider);
+                if (c) list = [c];
+            }
+            if (!list) return null;
+            for (const c of list) c.normal.negate();
+            return list;
+        }
+
+        // Capsule pairs
+        if (tA === 'capsule' && tB === 'capsule') {
+            const c = this._contactCapsuleCapsule(bodyA, bodyB);
             return c ? [c] : null;
         }
-        if (colA.type === 'heightfield' && colB.type === 'sphere') {
-            const c = this._contactSphereHeightfield(colB, bodyB.position, colA);
+        if (tA === 'capsule' && tB === 'sphere') {
+            const c = this._contactCapsuleSphere(bodyA, bodyB);
+            return c ? [c] : null;
+        }
+        if (tA === 'sphere' && tB === 'capsule') {
+            const c = this._contactCapsuleSphere(bodyB, bodyA);
+            if (!c) return null;
+            c.normal.negate();
+            return [c];
+        }
+        if (tA === 'capsule' && tB === 'box') {
+            const c = this._contactCapsuleOBB(bodyA, bodyB);
+            return c ? [c] : null;
+        }
+        if (tA === 'box' && tB === 'capsule') {
+            const c = this._contactCapsuleOBB(bodyB, bodyA);
             if (!c) return null;
             c.normal.negate();
             return [c];
         }
 
-        // Sphere vs Sphere
-        if (colA.type === 'sphere' && colB.type === 'sphere') {
-            const c = this._contactSphereSphere(colA, bodyA.position, colB, bodyB.position);
+        // Sphere & Box pairs
+        if (tA === 'sphere' && tB === 'sphere') {
+            const c = this._contactSphereSphere(bodyA.collider, bodyA.position, bodyB.collider, bodyB.position);
             return c ? [c] : null;
         }
-
-        // Sphere vs OBB
-        if (colA.type === 'sphere' && colB.type === 'box') {
-            const c = this._contactSphereOBB(colA, bodyA.position, colB, bodyB.position, bodyB.transform.quaternion);
+        if (tA === 'sphere' && tB === 'box') {
+            const c = this._contactSphereOBB(bodyA.collider, bodyA.position, bodyB.collider, bodyB.position, bodyB.transform.quaternion);
             return c ? [c] : null;
         }
-
-        // OBB vs Sphere
-        if (colA.type === 'box' && colB.type === 'sphere') {
-            const c = this._contactSphereOBB(colB, bodyB.position, colA, bodyA.position, bodyA.transform.quaternion);
+        if (tA === 'box' && tB === 'sphere') {
+            const c = this._contactSphereOBB(bodyB.collider, bodyB.position, bodyA.collider, bodyA.position, bodyA.transform.quaternion);
             if (!c) return null;
             c.normal.negate();
             return [c];
         }
-
-        // OBB vs OBB (15-axis SAT + support-patch overhang detection)
-        if (colA.type === 'box' && colB.type === 'box') {
+        if (tA === 'box' && tB === 'box') {
             const c = this._contactOBBOBB(bodyA, bodyB);
             return c ? [c] : null;
         }
@@ -448,12 +686,284 @@ export class PhysicsEngine {
         return { normal, depth, point };
     }
 
+    _contactCapsuleCapsule(bodyA, bodyB) {
+        const segA = bodyA.collider.getSegment(bodyA.position, bodyA.transform.quaternion);
+        const segB = bodyB.collider.getSegment(bodyB.position, bodyB.transform.quaternion);
+        const { c1, c2 } = closestPointsBetweenSegments(segA.a, segA.b, segB.a, segB.b);
+
+        const delta = c1.clone().sub(c2);
+        const distSq = delta.lengthSq();
+        const rSum = bodyA.collider.radius + bodyB.collider.radius;
+        if (distSq >= rSum * rSum) return null;
+
+        const dist = distSq > 1e-10 ? Math.sqrt(distSq) : 0;
+        const normal = dist > 1e-10 ? delta.divideScalar(dist) : new THREE.Vector3(0.01, 1, 0).normalize();
+        const depth = rSum - dist;
+        const point = c2.clone().addScaledVector(normal, bodyB.collider.radius - depth * 0.5);
+        return { normal, depth, point };
+    }
+
+    _contactCapsuleSphere(capBody, sphereBody) {
+        const seg = capBody.collider.getSegment(capBody.position, capBody.transform.quaternion);
+        const sCenter = sphereBody.position.clone().add(sphereBody.collider.offset);
+        const closest = closestPointOnSegment(sCenter, seg.a, seg.b);
+
+        const delta = closest.clone().sub(sCenter);
+        const distSq = delta.lengthSq();
+        const rSum = capBody.collider.radius + sphereBody.collider.radius;
+        if (distSq >= rSum * rSum) return null;
+
+        const dist = distSq > 1e-10 ? Math.sqrt(distSq) : 0;
+        const normal = dist > 1e-10 ? delta.divideScalar(dist) : new THREE.Vector3(0, 1, 0);
+        const depth = rSum - dist;
+        const point = sCenter.clone().addScaledVector(normal, sphereBody.collider.radius - depth * 0.5);
+        return { normal, depth, point };
+    }
+
+    _contactCapsuleOBB(capBody, boxBody) {
+        const seg = capBody.collider.getSegment(capBody.position, capBody.transform.quaternion);
+        const boxCol = boxBody.collider;
+        const boxCenter = boxBody.position.clone().add(boxCol.offset);
+        const boxQuat = boxBody.transform.quaternion;
+        const invBoxQuat = boxQuat.clone().conjugate();
+
+        const localA = seg.a.clone().sub(boxCenter).applyQuaternion(invBoxQuat);
+        const localB = seg.b.clone().sub(boxCenter).applyQuaternion(invBoxQuat);
+
+        // Find point on segment closest to box (sample endpoints + 3 interior + iterative clamp refinement)
+        const clampBox = (v) => new THREE.Vector3(
+            Math.max(-boxCol.halfSize.x, Math.min(boxCol.halfSize.x, v.x)),
+            Math.max(-boxCol.halfSize.y, Math.min(boxCol.halfSize.y, v.y)),
+            Math.max(-boxCol.halfSize.z, Math.min(boxCol.halfSize.z, v.z))
+        );
+
+        let bestSegPt = localA.clone();
+        let bestBoxPt = clampBox(localA);
+        let bestDistSq = bestSegPt.distanceToSquared(bestBoxPt);
+
+        for (let k = 0; k <= 4; k++) {
+            const cand = localA.clone().lerp(localB, k / 4);
+            const clamped = clampBox(cand);
+            const refinedSeg = closestPointOnSegment(clamped, localA, localB);
+            const refinedBox = clampBox(refinedSeg);
+            const dSq = refinedSeg.distanceToSquared(refinedBox);
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                bestSegPt = refinedSeg;
+                bestBoxPt = refinedBox;
+            }
+        }
+
+        const r = capBody.collider.radius;
+        if (bestDistSq >= r * r) return null;
+
+        const worldClosest = bestBoxPt.clone().applyQuaternion(boxQuat).add(boxCenter);
+
+        if (bestDistSq > 1e-10) {
+            const dist = Math.sqrt(bestDistSq);
+            const normal = bestSegPt.clone().sub(bestBoxPt).divideScalar(dist).applyQuaternion(boxQuat).normalize();
+            return { normal, depth: r - dist, point: worldClosest };
+        }
+
+        // Segment point inside OBB: push out through nearest box face
+        const dx = boxCol.halfSize.x - Math.abs(bestSegPt.x);
+        const dy = boxCol.halfSize.y - Math.abs(bestSegPt.y);
+        const dz = boxCol.halfSize.z - Math.abs(bestSegPt.z);
+
+        const localNormal = new THREE.Vector3();
+        let minPen;
+        if (dy <= dx && dy <= dz) {
+            minPen = dy;
+            localNormal.set(0, bestSegPt.y >= 0 ? 1 : -1, 0);
+        } else if (dx <= dz) {
+            minPen = dx;
+            localNormal.set(bestSegPt.x >= 0 ? 1 : -1, 0, 0);
+        } else {
+            minPen = dz;
+            localNormal.set(0, 0, bestSegPt.z >= 0 ? 1 : -1);
+        }
+
+        const normal = localNormal.applyQuaternion(boxQuat).normalize();
+        return { normal, depth: minPen + r, point: worldClosest };
+    }
+
+    _contactCapsuleHeightfield(capBody, hfCol) {
+        const seg = capBody.collider.getSegment(capBody.position, capBody.transform.quaternion);
+        const lowPt = seg.a.y <= seg.b.y ? seg.a : seg.b;
+        const terrainY = hfCol.getHeightAt(lowPt.x, lowPt.z);
+        if (terrainY === -Infinity) return null;
+
+        const normal = hfCol.getNormalAt(lowPt.x, lowPt.z);
+        const distAlongNormal = (lowPt.y - terrainY) * normal.y;
+        const depth = capBody.collider.radius - distAlongNormal;
+        if (depth <= 0) return null;
+
+        return {
+            normal,
+            depth,
+            point: new THREE.Vector3(lowPt.x, terrainY, lowPt.z)
+        };
+    }
+
+    _contactsVsMesh(dynBody, meshBody) {
+        const meshCol = meshBody.collider;
+        if (!meshCol.bvh || !meshCol.bvh.root) return null;
+
+        const meshMat = meshCol.getWorldMatrix(
+            meshBody.position,
+            meshBody.transform.quaternion,
+            meshBody.transform.scale
+        );
+        const invMeshMat = meshMat.clone().invert();
+        const normalMat = new THREE.Matrix3().getNormalMatrix(meshMat);
+
+        const worldAABB = this._getBodyWorldAABB(dynBody);
+        const localAABB = worldAABB.clone().applyMatrix4(invMeshMat);
+        const triIndices = meshCol.bvh.queryAABB(localAABB);
+        if (triIndices.length === 0) return null;
+
+        const contacts = [];
+        const a = new THREE.Vector3();
+        const b = new THREE.Vector3();
+        const c = new THREE.Vector3();
+        const closest = new THREE.Vector3();
+        const scale = meshBody.transform.scale;
+        const approxScale = (Math.abs(scale.x) + Math.abs(scale.y) + Math.abs(scale.z)) / 3 || 1;
+
+        if (dynBody.collider.type === 'sphere') {
+            const worldCenter = dynBody.position.clone().add(dynBody.collider.offset);
+            const localCenter = worldCenter.clone().applyMatrix4(invMeshMat);
+            const rWorld = dynBody.collider.radius;
+
+            for (const triIdx of triIndices) {
+                meshCol.bvh.getTriangle(triIdx, a, b, c);
+                closestPointOnTriangle(localCenter, a, b, c, closest);
+                const worldPt = closest.clone().applyMatrix4(meshMat);
+                const delta = worldCenter.clone().sub(worldPt);
+                const distSq = delta.lengthSq();
+                if (distSq >= rWorld * rWorld) continue;
+
+                let normal;
+                let dist;
+                if (distSq > 1e-10) {
+                    dist = Math.sqrt(distSq);
+                    normal = delta.divideScalar(dist);
+                } else {
+                    dist = 0;
+                    normal = b.clone().sub(a).cross(c.clone().sub(a)).applyMatrix3(normalMat).normalize();
+                }
+                contacts.push({ normal, depth: rWorld - dist, point: worldPt });
+            }
+        } else if (dynBody.collider.type === 'capsule') {
+            const seg = dynBody.collider.getSegment(dynBody.position, dynBody.transform.quaternion);
+            const localA = seg.a.clone().applyMatrix4(invMeshMat);
+            const localB = seg.b.clone().applyMatrix4(invMeshMat);
+            const rWorld = dynBody.collider.radius;
+
+            for (const triIdx of triIndices) {
+                meshCol.bvh.getTriangle(triIdx, a, b, c);
+                // Sample 3 points along capsule segment & refine closest point to triangle
+                let bestDistSq = Infinity;
+                let bestSegWorld = null;
+                let bestTriWorld = null;
+
+                for (let s = 0; s <= 2; s++) {
+                    const pLocal = localA.clone().lerp(localB, s / 2);
+                    closestPointOnTriangle(pLocal, a, b, c, closest);
+                    const refinedSegLocal = closestPointOnSegment(closest, localA, localB);
+                    closestPointOnTriangle(refinedSegLocal, a, b, c, closest);
+
+                    const segW = refinedSegLocal.clone().applyMatrix4(meshMat);
+                    const triW = closest.clone().applyMatrix4(meshMat);
+                    const dSq = segW.distanceToSquared(triW);
+                    if (dSq < bestDistSq) {
+                        bestDistSq = dSq;
+                        bestSegWorld = segW;
+                        bestTriWorld = triW;
+                    }
+                }
+
+                if (bestDistSq >= rWorld * rWorld) continue;
+                const dist = bestDistSq > 1e-10 ? Math.sqrt(bestDistSq) : 0;
+                const normal = dist > 1e-10
+                    ? bestSegWorld.clone().sub(bestTriWorld).divideScalar(dist)
+                    : b.clone().sub(a).cross(c.clone().sub(a)).applyMatrix3(normalMat).normalize();
+                contacts.push({ normal, depth: rWorld - dist, point: bestTriWorld });
+            }
+        } else if (dynBody.collider.type === 'box') {
+            const corners = dynBody.collider.getCorners(dynBody.position, dynBody.transform.quaternion);
+            const worldCenter = dynBody.position.clone().add(dynBody.collider.offset);
+            const localCenter = worldCenter.clone().applyMatrix4(invMeshMat);
+            const localCorners = corners.map(p => p.clone().applyMatrix4(invMeshMat));
+            const axes = dynBody.collider.getWorldAxes(dynBody.transform.quaternion);
+
+            for (const triIdx of triIndices) {
+                meshCol.bvh.getTriangle(triIdx, a, b, c);
+                const triNormalLocal = b.clone().sub(a).cross(c.clone().sub(a));
+                if (triNormalLocal.lengthSq() < 1e-10) continue;
+                triNormalLocal.normalize();
+
+                // Orient normal toward box center (for double-sided meshes)
+                const worldTriNormal = triNormalLocal.clone().applyMatrix3(normalMat).normalize();
+                const triCenterWorld = a.clone().add(b).add(c).multiplyScalar(1 / 3).applyMatrix4(meshMat);
+                if (meshCol.doubleSided && worldCenter.clone().sub(triCenterWorld).dot(worldTriNormal) < 0) {
+                    worldTriNormal.negate();
+                }
+
+                // Quick plane separation check
+                const boxExtent = dynBody.collider.getProjectedHalfExtent(axes, worldTriNormal);
+                const centerDist = worldCenter.clone().sub(triCenterWorld).dot(worldTriNormal);
+                if (centerDist >= boxExtent || centerDist < -boxExtent) continue;
+
+                // Check deepest corners projecting onto triangle
+                let deepestPen = 0;
+                let deepestPt = null;
+                for (let k = 0; k < localCorners.length; k++) {
+                    const lc = localCorners[k];
+                    closestPointOnTriangle(lc, a, b, c, closest);
+                    const closestW = closest.clone().applyMatrix4(meshMat);
+                    const cornerW = corners[k];
+                    // Corner must be close horizontally to triangle and slightly behind its plane
+                    const planeDist = cornerW.clone().sub(closestW).dot(worldTriNormal);
+                    const lateralSq = cornerW.distanceToSquared(closestW) - planeDist * planeDist;
+                    if (planeDist < 0 && lateralSq < 0.08 * approxScale && -planeDist < boxExtent) {
+                        const pen = -planeDist;
+                        if (pen > deepestPen) {
+                            deepestPen = pen;
+                            deepestPt = closestW;
+                        }
+                    }
+                }
+
+                // Also test box center closest point for thin triangles stabbing a box face
+                if (!deepestPt) {
+                    closestPointOnTriangle(localCenter, a, b, c, closest);
+                    const closestW = closest.clone().applyMatrix4(meshMat);
+                    const toCenter = worldCenter.clone().sub(closestW);
+                    const dist = toCenter.dot(worldTriNormal);
+                    const pen = boxExtent - Math.abs(dist);
+                    if (pen > 0 && toCenter.lengthSq() < boxExtent * boxExtent * 1.5) {
+                        deepestPen = pen;
+                        deepestPt = closestW;
+                    }
+                }
+
+                if (deepestPt && deepestPen > 0) {
+                    contacts.push({ normal: worldTriNormal, depth: deepestPen, point: deepestPt });
+                }
+            }
+        }
+
+        if (contacts.length === 0) return null;
+        contacts.sort((x, y) => y.depth - x.depth);
+        return contacts.slice(0, 4);
+    }
+
     _contactSphereOBB(sphereCol, spherePos, boxCol, boxPos, boxQuat) {
         const sphereCenter = spherePos.clone().add(sphereCol.offset);
         const boxCenter = boxPos.clone().add(boxCol.offset);
         const invBoxQuat = boxQuat.clone().conjugate();
 
-        // Transform sphere center into box local coordinates
         const localCenter = sphereCenter.clone().sub(boxCenter).applyQuaternion(invBoxQuat);
         const hx = boxCol.halfSize.x;
         const hy = boxCol.halfSize.y;
@@ -479,7 +989,6 @@ export class PhysicsEngine {
             return { normal, depth: r - dist, point: worldClosest };
         }
 
-        // Sphere center strictly inside OBB: push out through nearest local face
         const dx = hx - Math.abs(localCenter.x);
         const dy = hy - Math.abs(localCenter.y);
         const dz = hz - Math.abs(localCenter.z);
@@ -529,7 +1038,6 @@ export class PhysicsEngine {
 
             if (overlap <= 0) return false;
 
-            // Slight preference for face axes over edge-edge axes for stable flat stacking
             const score = isEdge ? overlap * 1.03 : overlap;
             if (score < bestScore) {
                 bestScore = score;
@@ -556,7 +1064,6 @@ export class PhysicsEngine {
 
         if (!bestAxis || minOverlap <= 0) return null;
 
-        // Check if both boxes have a face closely aligned with bestAxis (face-on-face contact)
         let bestDotA = 0;
         let faceIdxA = 0;
         for (let i = 0; i < 3; i++) {
@@ -570,9 +1077,7 @@ export class PhysicsEngine {
             if (d > bestDotB) { bestDotB = d; faceIdxB = i; }
         }
 
-        // Case 1: Face-to-face contact -> compute symmetric support-patch overlap & check CoM overhang!
         if (bestDotA > 0.94 && bestDotB > 0.94) {
-            // Identify upper (supported) vs lower (supporting) body symmetrically so bodyA/bodyB order never biases contact point!
             const aIsUpper = bestAxis.y > 0.7;
             const bIsUpper = bestAxis.y < -0.7;
 
@@ -605,7 +1110,6 @@ export class PhysicsEngine {
                 const minV = Math.max(-lHalfV, relV - uHalfV);
                 const maxV = Math.min(lHalfV, relV + uHalfV);
 
-                // Clamp upper body's CoM onto the support patch (inside -> balanced; outside -> fulcrum edge!)
                 const cpU = Math.max(minU, Math.min(maxU, relU));
                 const cpV = Math.max(minV, Math.min(maxV, relV));
 
@@ -628,7 +1132,6 @@ export class PhysicsEngine {
                 return { normal: bestAxis, depth: minOverlap, point, overhangA, overhangB };
             }
 
-            // Side-to-side face contact (e.g., wall collision): center of the 2D overlap rectangle
             const tangentIdxB = [0, 1, 2].filter(i => i !== faceIdxB);
             const tU = axesB[tangentIdxB[0]];
             const tV = axesB[tangentIdxB[1]];
@@ -650,7 +1153,6 @@ export class PhysicsEngine {
             return { normal: bestAxis, depth: minOverlap, point };
         }
 
-        // Case 2: Tilted corner / edge contact -> average deepest penetrating corners
         const point = this._computeTiltedOBBContactPoint(
             colA, bodyA.position, quatA,
             colB, bodyB.position, quatB,
@@ -664,7 +1166,6 @@ export class PhysicsEngine {
         const invQuatB = quatB.clone().conjugate();
         const eps = 0.04;
 
-        // Find corners of A that lie inside or on the boundary of B, preferring deepest along -normal
         const cornersA = colA.getCorners(posA, quatA);
         let minProj = Infinity;
         const candidates = [];
@@ -689,7 +1190,6 @@ export class PhysicsEngine {
             return avg.divideScalar(deepest.length);
         }
 
-        // Fallback: check B's corners inside A
         const cA = posA.clone().add(colA.offset);
         const invQuatA = quatA.clone().conjugate();
         const cornersB = colB.getCorners(posB, quatB);
@@ -716,7 +1216,6 @@ export class PhysicsEngine {
             return avg.divideScalar(deepestB.length);
         }
 
-        // Edge-edge fallback: midpoint of support corners
         const supA = colA.getSupportPoint(posA, quatA, normal.clone().negate());
         const supB = colB.getSupportPoint(posB, quatB, normal);
         return supA.add(supB).multiplyScalar(0.5);
@@ -740,10 +1239,6 @@ export class PhysicsEngine {
         return { normal, depth, point };
     }
 
-    /**
-     * Multi-corner OBB vs Heightfield: tests all 8 world-space corners of the oriented box
-     * so boxes tilt naturally onto arbitrary slopes, ridges, and cliffs without corner clipping!
-     */
     _contactsBoxHeightfield(bodyA, hfCol) {
         const corners = bodyA.collider.getCorners(bodyA.position, bodyA.transform.quaternion);
         const contacts = [];
@@ -764,10 +1259,446 @@ export class PhysicsEngine {
         }
 
         if (contacts.length === 0) return null;
-
-        // Sort deepest first and keep up to 4 contacts
         contacts.sort((a, b) => b.depth - a.depth);
         return contacts.slice(0, 4);
+    }
+
+    // =========================================================================
+    // SPATIAL QUERIES: RAYCAST, SPHERECAST, OVERLAP SPHERE & OVERLAP BOX
+    // =========================================================================
+
+    _matchesQueryFilter(body, opts) {
+        if (!this._isBodyActive(body) || !body.collider || !body.collider.enabled) return false;
+        if (!opts.includeTriggers && body.collider.isTrigger) return false;
+        if ((body.collider.layer & opts.layerMask) === 0) return false;
+        if (opts.ignoreBodies && opts.ignoreBodies.includes(body)) return false;
+        return true;
+    }
+
+    _raycastBody(ray, body, maxDist) {
+        const col = body.collider;
+
+        if (col.type === 'sphere') {
+            const center = body.position.clone().add(col.offset);
+            const oc = ray.origin.clone().sub(center);
+            const b = oc.dot(ray.direction);
+            const c = oc.lengthSq() - col.radius * col.radius;
+            const disc = b * b - c;
+            if (disc < 0) return null;
+            const sqrtD = Math.sqrt(disc);
+            let t = -b - sqrtD;
+            if (t < 0) t = -b + sqrtD;
+            if (t < 0 || t > maxDist) return null;
+            const point = ray.origin.clone().addScaledVector(ray.direction, t);
+            const normal = point.clone().sub(center).normalize();
+            return { distance: t, point, normal };
+        }
+
+        if (col.type === 'box') {
+            const center = body.position.clone().add(col.offset);
+            const quat = body.transform.quaternion;
+            const invQuat = quat.clone().conjugate();
+            const localOrigin = ray.origin.clone().sub(center).applyQuaternion(invQuat);
+            const localDir = ray.direction.clone().applyQuaternion(invQuat).normalize();
+            const hx = col.halfSize.x, hy = col.halfSize.y, hz = col.halfSize.z;
+
+            let tMin = 0;
+            let tMax = maxDist;
+            let hitAxis = -1;
+            let hitSign = 1;
+
+            const axes = [
+                [localOrigin.x, localDir.x, hx, 0],
+                [localOrigin.y, localDir.y, hy, 1],
+                [localOrigin.z, localDir.z, hz, 2]
+            ];
+
+            for (const [o, d, h, idx] of axes) {
+                if (Math.abs(d) < 1e-8) {
+                    if (o < -h || o > h) return null;
+                } else {
+                    const invD = 1 / d;
+                    let t1 = (-h - o) * invD;
+                    let t2 = (h - o) * invD;
+                    let sign = -1;
+                    if (t1 > t2) {
+                        const tmp = t1; t1 = t2; t2 = tmp;
+                        sign = 1;
+                    }
+                    if (t1 > tMin) {
+                        tMin = t1;
+                        hitAxis = idx;
+                        hitSign = sign;
+                    }
+                    tMax = Math.min(tMax, t2);
+                    if (tMin > tMax) return null;
+                }
+            }
+
+            if (tMin < 0 || tMin > maxDist) return null;
+            const point = ray.origin.clone().addScaledVector(ray.direction, tMin);
+            const localNormal = new THREE.Vector3();
+            if (hitAxis === 0) localNormal.set(hitSign, 0, 0);
+            else if (hitAxis === 1) localNormal.set(0, hitSign, 0);
+            else if (hitAxis === 2) localNormal.set(0, 0, hitSign);
+            else localNormal.copy(localDir).negate();
+            const normal = localNormal.applyQuaternion(quat).normalize();
+            return { distance: tMin, point, normal };
+        }
+
+        if (col.type === 'capsule') {
+            const seg = col.getSegment(body.position, body.transform.quaternion);
+            const r = col.radius;
+            const rSq = r * r;
+            let bestT = Infinity;
+            let bestNormal = null;
+
+            // Infinite cylinder intersection along segment axis
+            const ba = seg.b.clone().sub(seg.a);
+            const oa = ray.origin.clone().sub(seg.a);
+            const baba = ba.lengthSq();
+            const bard = ba.dot(ray.direction);
+            const baoa = ba.dot(oa);
+            const rdoa = ray.direction.dot(oa);
+            const oaoa = oa.lengthSq();
+
+            const aCoeff = baba - bard * bard;
+            const bCoeff = baba * rdoa - baoa * bard;
+            const cCoeff = baba * oaoa - baoa * baoa - rSq * baba;
+            const disc = bCoeff * bCoeff - aCoeff * cCoeff;
+
+            if (disc >= 0 && Math.abs(aCoeff) > 1e-8) {
+                const t = (-bCoeff - Math.sqrt(disc)) / aCoeff;
+                if (t >= 0 && t <= maxDist) {
+                    const y = baoa + t * bard;
+                    if (y >= 0 && y <= baba) {
+                        bestT = t;
+                        const hitPt = ray.origin.clone().addScaledVector(ray.direction, t);
+                        const axisPt = seg.a.clone().addScaledVector(ba, y / baba);
+                        bestNormal = hitPt.sub(axisPt).normalize();
+                    }
+                }
+            }
+
+            // Hemispherical end-caps
+            for (const capCenter of [seg.a, seg.b]) {
+                const oc = ray.origin.clone().sub(capCenter);
+                const b = oc.dot(ray.direction);
+                const c = oc.lengthSq() - rSq;
+                const d = b * b - c;
+                if (d < 0) continue;
+                const t = -b - Math.sqrt(d);
+                if (t >= 0 && t <= maxDist && t < bestT) {
+                    bestT = t;
+                    const hitPt = ray.origin.clone().addScaledVector(ray.direction, t);
+                    bestNormal = hitPt.sub(capCenter).normalize();
+                }
+            }
+
+            if (bestT > maxDist || !bestNormal) return null;
+            return {
+                distance: bestT,
+                point: ray.origin.clone().addScaledVector(ray.direction, bestT),
+                normal: bestNormal
+            };
+        }
+
+        if (col.type === 'mesh' && col.bvh?.root) {
+            const worldMat = col.getWorldMatrix(body.position, body.transform.quaternion, body.transform.scale);
+            const invMat = worldMat.clone().invert();
+            const localOrigin = ray.origin.clone().applyMatrix4(invMat);
+            const localEnd = ray.origin.clone().add(ray.direction).applyMatrix4(invMat);
+            const localDir = localEnd.sub(localOrigin);
+            const dirScale = localDir.length();
+            if (dirScale < 1e-8) return null;
+            localDir.divideScalar(dirScale);
+
+            const localHit = col.bvh.raycast(new THREE.Ray(localOrigin, localDir), maxDist * dirScale, col.doubleSided);
+            if (!localHit) return null;
+
+            const worldPoint = localHit.point.clone().applyMatrix4(worldMat);
+            const worldDist = ray.origin.distanceTo(worldPoint);
+            if (worldDist > maxDist) return null;
+
+            const normalMat = new THREE.Matrix3().getNormalMatrix(worldMat);
+            const worldNormal = localHit.normal.clone().applyMatrix3(normalMat).normalize();
+            return {
+                distance: worldDist,
+                point: worldPoint,
+                normal: worldNormal,
+                triangleIndex: localHit.triangleIndex
+            };
+        }
+
+        if (col.type === 'heightfield') {
+            const worldAABB = this._getBodyWorldAABB(body);
+            const entryPt = new THREE.Vector3();
+            if (!worldAABB.containsPoint(ray.origin) && !ray.intersectBox(worldAABB, entryPt)) {
+                return null;
+            }
+            const tStart = worldAABB.containsPoint(ray.origin) ? 0 : ray.origin.distanceTo(entryPt);
+            const limit = Math.min(maxDist, tStart + worldAABB.getSize(new THREE.Vector3()).length());
+            const stepSize = Math.max(col.width / Math.max(col.segmentsX, 1) * 0.4, 0.2);
+
+            let prevT = tStart;
+            let prevAbove = true;
+            for (let t = tStart; t <= limit; t += stepSize) {
+                const pt = ray.origin.clone().addScaledVector(ray.direction, t);
+                const h = col.getHeightAt(pt.x, pt.z);
+                if (h === -Infinity) {
+                    prevT = t;
+                    continue;
+                }
+                const above = pt.y >= h;
+                if (!above && (prevAbove || t === tStart)) {
+                    // Binary refine intersection
+                    let lo = prevT;
+                    let hi = t;
+                    for (let k = 0; k < 8; k++) {
+                        const mid = (lo + hi) * 0.5;
+                        const mp = ray.origin.clone().addScaledVector(ray.direction, mid);
+                        const mh = col.getHeightAt(mp.x, mp.z);
+                        if (mh !== -Infinity && mp.y < mh) hi = mid;
+                        else lo = mid;
+                    }
+                    const hitDist = (lo + hi) * 0.5;
+                    if (hitDist > maxDist) return null;
+                    const hitPt = ray.origin.clone().addScaledVector(ray.direction, hitDist);
+                    return {
+                        distance: hitDist,
+                        point: hitPt,
+                        normal: col.getNormalAt(hitPt.x, hitPt.z)
+                    };
+                }
+                prevAbove = above;
+                prevT = t;
+            }
+            return null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Cast a ray and return the closest hit matching `layerMaskOrOptions` (or null).
+     * @param {THREE.Vector3} origin
+     * @param {THREE.Vector3} direction
+     * @param {number} [maxDist=Infinity]
+     * @param {number|Object} [layerMaskOrOptions=CollisionLayers.ALL]
+     */
+    raycast(origin, direction, maxDist = Infinity, layerMaskOrOptions = CollisionLayers.ALL) {
+        const hits = this.raycastAll(origin, direction, maxDist, layerMaskOrOptions);
+        return hits.length > 0 ? hits[0] : null;
+    }
+
+    /**
+     * Cast a ray and return all hits sorted by ascending distance.
+     */
+    raycastAll(origin, direction, maxDist = Infinity, layerMaskOrOptions = CollisionLayers.ALL) {
+        const opts = normalizeQueryOptions(layerMaskOrOptions);
+
+        const dir = direction.clone().normalize();
+        const ray = new THREE.Ray(origin.clone(), dir);
+        const hits = [];
+        const tmpPt = new THREE.Vector3();
+
+        for (const body of this.rigidBodies) {
+            if (!this._matchesQueryFilter(body, opts)) continue;
+
+            // Fast AABB reject
+            const aabb = this._getBodyWorldAABB(body);
+            if (!aabb.containsPoint(ray.origin)) {
+                const boxHit = ray.intersectBox(aabb, tmpPt);
+                if (!boxHit || boxHit.distanceTo(ray.origin) > maxDist) continue;
+            }
+
+            const hit = this._raycastBody(ray, body, maxDist);
+            if (hit) {
+                hits.push({
+                    body,
+                    collider: body.collider,
+                    gameObject: body.gameObject,
+                    distance: hit.distance,
+                    point: hit.point,
+                    normal: hit.normal,
+                    triangleIndex: hit.triangleIndex
+                });
+            }
+        }
+
+        hits.sort((a, b) => a.distance - b.distance);
+        return hits;
+    }
+
+    /**
+     * Sweep a sphere of `radius` along `direction` up to `maxDist` and return the closest hit.
+     */
+    sphereCast(origin, direction, radius, maxDist = Infinity, layerMaskOrOptions = CollisionLayers.ALL) {
+        const opts = normalizeQueryOptions(layerMaskOrOptions);
+
+        const dir = direction.clone().normalize();
+        const ray = new THREE.Ray(origin.clone(), dir);
+        const r = Math.max(radius, 0.001);
+        let bestHit = null;
+        const tmpPt = new THREE.Vector3();
+
+        for (const body of this.rigidBodies) {
+            if (!this._matchesQueryFilter(body, opts)) continue;
+
+            const expandedAABB = this._getBodyWorldAABB(body).expandByScalar(r);
+            if (!expandedAABB.containsPoint(ray.origin)) {
+                const boxHit = ray.intersectBox(expandedAABB, tmpPt);
+                if (!boxHit || boxHit.distanceTo(ray.origin) > maxDist) continue;
+            }
+
+            const col = body.collider;
+            let candidate = null;
+
+            if (col.type === 'sphere') {
+                // Minkowski sum: sphere of radius (col.radius + r)
+                const savedR = col.radius;
+                col.radius = savedR + r;
+                candidate = this._raycastBody(ray, body, maxDist);
+                col.radius = savedR;
+                if (candidate) {
+                    candidate.point = candidate.point.clone().addScaledVector(candidate.normal, -r);
+                }
+            } else if (col.type === 'box') {
+                // Approximate swept sphere against OBB by raycasting expanded OBB
+                const savedH = col.halfSize.clone();
+                col.halfSize.addScalar(r);
+                candidate = this._raycastBody(ray, body, maxDist);
+                col.halfSize.copy(savedH);
+                if (candidate) {
+                    candidate.point = candidate.point.clone().addScaledVector(candidate.normal, -r);
+                }
+            } else {
+                // General shape march along ray for capsules / meshes / heightfields
+                const step = Math.max(r * 0.5, 0.15);
+                const limit = Math.min(maxDist, 100);
+                const probeGo = { transform: new THREE.Object3D(), active: true };
+                const probeCol = { type: 'sphere', radius: r, offset: new THREE.Vector3(), enabled: true };
+                const probeBody = { collider: probeCol, position: probeGo.transform.position, transform: probeGo.transform };
+
+                for (let t = 0; t <= limit; t += step) {
+                    probeBody.position.copy(origin).addScaledVector(dir, t);
+                    const contacts = this._computeContacts(probeBody, body);
+                    if (contacts && contacts.length > 0) {
+                        candidate = {
+                            distance: Math.max(0, t - contacts[0].depth),
+                            point: contacts[0].point,
+                            normal: contacts[0].normal
+                        };
+                        break;
+                    }
+                }
+            }
+
+            if (candidate && (!bestHit || candidate.distance < bestHit.distance)) {
+                bestHit = {
+                    body,
+                    collider: col,
+                    gameObject: body.gameObject,
+                    distance: candidate.distance,
+                    point: candidate.point,
+                    normal: candidate.normal
+                };
+            }
+        }
+
+        return bestHit;
+    }
+
+    /**
+     * Find all active RigidBodies overlapping a world-space sphere.
+     */
+    overlapSphere(center, radius, layerMaskOrOptions = CollisionLayers.ALL) {
+        const opts = normalizeQueryOptions(layerMaskOrOptions);
+
+        const r = Math.max(radius, 0.001);
+        const queryBox = new THREE.Box3(
+            new THREE.Vector3(center.x - r, center.y - r, center.z - r),
+            new THREE.Vector3(center.x + r, center.y + r, center.z + r)
+        );
+
+        this._ensureBroadphaseReady();
+        const candidates = this.broadphase ? this.broadphase.queryAABB(queryBox) : this.rigidBodies;
+
+        const probeTransform = new THREE.Object3D();
+        probeTransform.position.copy(center);
+        const probeBody = {
+            collider: { type: 'sphere', radius: r, offset: new THREE.Vector3(), enabled: true, getWorldAABB: () => queryBox },
+            position: probeTransform.position,
+            transform: probeTransform
+        };
+
+        const results = [];
+        for (const body of candidates) {
+            if (!this._matchesQueryFilter(body, opts)) continue;
+            const contacts = this._computeContacts(probeBody, body);
+            if (contacts && contacts.length > 0) {
+                results.push(body);
+            }
+        }
+        return results;
+    }
+
+    /**
+     * Find all active RigidBodies overlapping a world-space axis-aligned box.
+     */
+    overlapBox(center, size, layerMaskOrOptions = CollisionLayers.ALL) {
+        const opts = normalizeQueryOptions(layerMaskOrOptions);
+
+        const half = size.clone().multiplyScalar(0.5);
+        const queryBox = new THREE.Box3(
+            center.clone().sub(half),
+            center.clone().add(half)
+        );
+
+        this._ensureBroadphaseReady();
+        const candidates = this.broadphase ? this.broadphase.queryAABB(queryBox) : this.rigidBodies;
+
+        const probeTransform = new THREE.Object3D();
+        probeTransform.position.copy(center);
+        const probeBody = {
+            collider: {
+                type: 'box',
+                size: size.clone(),
+                halfSize: half,
+                offset: new THREE.Vector3(),
+                enabled: true,
+                getWorldAxes: () => [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)],
+                getProjectedHalfExtent: (axes, dir) =>
+                    half.x * Math.abs(axes[0].dot(dir)) +
+                    half.y * Math.abs(axes[1].dot(dir)) +
+                    half.z * Math.abs(axes[2].dot(dir)),
+                getCorners: () => {
+                    const arr = [];
+                    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+                        arr.push(new THREE.Vector3(center.x + sx * half.x, center.y + sy * half.y, center.z + sz * half.z));
+                    }
+                    return arr;
+                },
+                getSupportPoint: (_p, _q, dir) => new THREE.Vector3(
+                    center.x + (dir.x >= 0 ? half.x : -half.x),
+                    center.y + (dir.y >= 0 ? half.y : -half.y),
+                    center.z + (dir.z >= 0 ? half.z : -half.z)
+                ),
+                getWorldAABB: () => queryBox
+            },
+            position: probeTransform.position,
+            transform: probeTransform
+        };
+
+        const results = [];
+        for (const body of candidates) {
+            if (!this._matchesQueryFilter(body, opts)) continue;
+            const contacts = this._computeContacts(probeBody, body);
+            if (contacts && contacts.length > 0) {
+                results.push(body);
+            }
+        }
+        return results;
     }
 
     /**
@@ -780,10 +1711,15 @@ export class PhysicsEngine {
         const savedPos = body.position.clone();
         body.position.copy(testPos);
 
-        for (const otherBody of this.rigidBodies) {
+        const queryBox = this._getBodyWorldAABB(body);
+        this._ensureBroadphaseReady();
+        const candidates = this.broadphase ? this.broadphase.queryAABB(queryBox) : this.rigidBodies;
+
+        for (const otherBody of candidates) {
             if (otherBody === body || !this._isBodyActive(otherBody) || !otherBody.collider || !otherBody.collider.enabled) {
                 continue;
             }
+            if (!body.collider.canCollideWith(otherBody.collider)) continue;
             const contacts = this._computeContacts(body, otherBody);
             if (contacts && contacts.some(c => c.depth > this.skinWidth)) {
                 collisions.push(otherBody);

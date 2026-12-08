@@ -128,14 +128,38 @@ export {
     type LuAssetInstantiateResult
 } from './assets/LuAssetLoader.js';
 
-export { PhysicsEngine, type PhysicsEngineOptions } from './physics/PhysicsEngine.js';
+export {
+    PhysicsEngine,
+    type PhysicsEngineOptions,
+    type BroadphaseType,
+    type SpatialQueryOptions,
+    type RaycastHit
+} from './physics/PhysicsEngine.js';
 export { RigidBody, type RigidBodyOptions, type BodyType } from './physics/RigidBody.js';
 export { Joint, type JointOptions, type JointType } from './physics/Joint.js';
 export {
+    CollisionLayers,
     Collider,
     BoxCollider,
     SphereCollider,
+    CapsuleCollider,
     HeightfieldCollider,
     MeshCollider,
-    type ColliderType
+    type ColliderType,
+    type ColliderOptions,
+    type CapsuleColliderOptions,
+    type MeshColliderOptions
 } from './physics/Colliders.js';
+export {
+    SpatialHashGrid,
+    Octree,
+    type SpatialHashGridOptions,
+    type OctreeOptions
+} from './physics/Broadphase.js';
+export {
+    TriangleBVH,
+    closestPointOnTriangle,
+    intersectRayTriangle,
+    type BVHOptions,
+    type BVHRaycastHit
+} from './physics/BVH.js';

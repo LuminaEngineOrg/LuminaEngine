@@ -3,7 +3,7 @@
 // author: Nazaryan A.K.
 // github: @Sl1dee36
 
-export const VERSION = '1.7.0';
+export const VERSION = '1.8.0';
 
 export { Engine } from './core/Engine.js';
 export { Scene } from './core/Scene.js';
@@ -62,9 +62,13 @@ export { PhysicsEngine } from './physics/PhysicsEngine.js';
 export { RigidBody } from './physics/RigidBody.js';
 export { Joint } from './physics/Joint.js';
 export {
+    CollisionLayers,
     Collider,
     BoxCollider,
     SphereCollider,
+    CapsuleCollider,
     HeightfieldCollider,
     MeshCollider
 } from './physics/Colliders.js';
+export { SpatialHashGrid, Octree } from './physics/Broadphase.js';
+export { TriangleBVH, closestPointOnTriangle, intersectRayTriangle } from './physics/BVH.js';

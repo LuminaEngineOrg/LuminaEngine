@@ -1,4 +1,4 @@
-# Техническая документация LuminaEngine (v1.7.0)
+# Техническая документация LuminaEngine (v1.8.0)
 
 Данный документ описывает архитектуру и публичное API веб-движка **LuminaEngine**.
 
@@ -216,3 +216,22 @@ const touch = new TouchControls(engine.inputManager, {
 - Пресеты LuBench (`applyPreset(scene, presetId)`): `'studio_softbox'`, `'daylight_sky'`, `'sunset_golden'`, `'neon_garage'`, `'warehouse'`, `'night_moon'`, `'none'` (офлайн PMREM HDRI-кубмапа, свет, фон, туман и Tone Mapping).
 - Загрузка внешних HDRI: `await engine.environment.loadHDRI('env.hdr', { setBackground: true })`.
 - Процедурное небо: `createProceduralSky(options)` / `engine.environment.setProceduralSky(scene, options)` с методом `sky.setSunAngles(elevationDeg, azimuthDeg)`.
+
+---
+
+## 7. Физика 2.0 и пространственные запросы (`lumina/physics`, v1.8.0)
+
+### 7.1 Spatial Broadphase (`Broadphase.js`)
+- `SpatialHashGrid` (по умолчанию, `broadphase: 'hash'`) и `Octree` (`broadphase: 'octree'`) устраняют $O(n^2)$ перебор коллайдеров и ускоряют пространственные запросы (`queryAABB`).
+
+### 7.2 Слои коллизий и триггеры
+- Битовые маски `CollisionLayers` (`DEFAULT`, `PLAYER`, `ENEMY`, `ENVIRONMENT`, `PROJECTILE`, `TRIGGER`, `ALL`), настраиваемые через `layer` и `collisionMask` на `Collider` / `RigidBody`.
+- Полный цикл триггеров (`isTrigger: true`): методы компонентов `onTriggerEnter(other)`, `onTriggerStay(other)`, `onTriggerExit(other)` и события `trigger:enter` / `trigger:exit` в `EventBus`.
+
+### 7.3 `CapsuleCollider` и `MeshCollider` (`BVH.js`, `Colliders.js`)
+- `CapsuleCollider(go, radius, height, offset, { stepHeight })` — капсула для персонажей с плавным подъёмом по ступенькам и склонам.
+- `MeshCollider(go, geometry, options)` — статический треугольный коллайдер на базе `TriangleBVH` для произвольных мешей (в т.ч. из LuBench).
+
+### 7.4 Пространственные запросы (`PhysicsEngine`)
+- `raycast(origin, dir, maxDist, layerMaskOrOptions)` и `raycastAll(...)` — аналитические пересечения для Sphere, OBB, Capsule, Heightfield и BVH MeshCollider.
+- `sphereCast(origin, dir, radius, maxDist, layerMaskOrOptions)`, `overlapSphere(center, radius, ...)`, `overlapBox(center, size, ...)`.

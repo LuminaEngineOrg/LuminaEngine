@@ -51,21 +51,19 @@
 
 ---
 
-## Этап 3 — Физика 2.0 и пространственные запросы (v1.8.0)
+## Этап 3 — Физика 2.0 и пространственные запросы (v1.8.0 — выполнено)
 
 Переход от простого AABB-цикла к полноценной игровой физике.
 
-- [ ] **Spatial Broadphase (Octree / Spatial Hash Grid)**
-  - Уход от перебора $O(n^2)$ для сцен с сотнями и тысячами коллайдеров.
-- [ ] **Raycasting & Shape Casting**
-  - Единый API `physics.raycast(origin, dir, maxDist, layerMask)` для стрельбы, кликов по объектам, проверки земли и ИИ.
-- [ ] **Слои коллизий и триггеры**
-  - Маски слоёв (`layer` / `collisionMask`) и события `onTriggerEnter`, `onTriggerStay`, `onTriggerExit`.
-- [ ] **CapsuleCollider и MeshCollider (BVH)**
-  - Капсульный коллайдер для персонажей (плавный подъем по ступеням и склонам).
-  - Статический `MeshCollider` на базе BVH для произвольной геометрии из LuBench.
-- [ ] **Адаптер внешних движков (опциональный плагин)**
-  - Интерфейс для подключения Rapier / Jolt (WASM) в проектах, где нужна сложная физика твёрдых тел, шарниры и рэгдоллы.
+- [x] **Spatial Broadphase (Octree / Spatial Hash Grid)**
+  - Уход от перебора $O(n^2)$ для сцен с сотнями и тысячами коллайдеров (`SpatialHashGrid` и `Octree`).
+- [x] **Raycasting & Shape Casting**
+  - Единый API `physics.raycast(origin, dir, maxDist, layerMask)`, `raycastAll`, `sphereCast`, `overlapSphere`, `overlapBox` для стрельбы, кликов по объектам, проверки земли и ИИ.
+- [x] **Слои коллизий и триггеры**
+  - Маски слоёв (`CollisionLayers`, `layer` / `collisionMask`) и события `onTriggerEnter`, `onTriggerStay`, `onTriggerExit`.
+- [x] **CapsuleCollider и MeshCollider (BVH)**
+  - Капсульный коллайдер для персонажей (`CapsuleCollider` с плавным подъёмом по ступеням `stepHeight` и склонам).
+  - Статический `MeshCollider` на базе `TriangleBVH` для произвольной геометрии из LuBench.
 
 ---
 

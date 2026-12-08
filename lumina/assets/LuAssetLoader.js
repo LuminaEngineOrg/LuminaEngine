@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { GameObject } from '../core/GameObject.js';
-import { BoxCollider, SphereCollider } from '../physics/Colliders.js';
+import { BoxCollider, SphereCollider, CapsuleCollider, MeshCollider } from '../physics/Colliders.js';
 import { RigidBody } from '../physics/RigidBody.js';
 import { Joint } from '../physics/Joint.js';
 
@@ -481,8 +481,13 @@ export class LuAssetBundle {
                     const baseR = bounds?.boundingSphereRadius ?? 0.5;
                     const maxScale = Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
                     collider = go.addComponent(SphereCollider, baseR * maxScale, offset);
+                } else if (phys.colliderType === 'capsule') {
+                    const capR = (phys.capsule?.radius ?? bounds?.capsuleRadius ?? 0.4) * Math.max(Math.abs(scale.x), Math.abs(scale.z));
+                    const capH = (phys.capsule?.height ?? bounds?.capsuleHeight ?? 1.8) * Math.abs(scale.y);
+                    collider = go.addComponent(CapsuleCollider, capR, capH, offset);
+                } else if ((phys.colliderType === 'mesh' || phys.colliderType === 'convex_hull') && item.geometry && phys.rigidBody?.bodyType === 'static') {
+                    collider = go.addComponent(MeshCollider, item.geometry, { offset });
                 } else {
-                    // 'box', or fallback approximation for 'capsule' / 'convex_hull' until Stage 3
                     const size = bounds?.size
                         ? new THREE.Vector3(
                             bounds.size.x * Math.abs(scale.x),

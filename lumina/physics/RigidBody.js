@@ -3,7 +3,7 @@
 // github: @Sl1dee36
 
 import { Component } from '../core/Component.js';
-import { Collider } from './Colliders.js';
+import { Collider, CollisionLayers } from './Colliders.js';
 import * as THREE from 'three';
 
 export class RigidBody extends Component {
@@ -27,6 +27,8 @@ export class RigidBody extends Component {
         this.alignToSurface = options.alignToSurface ?? true;
         this.rollingRadius = options.rollingRadius ?? null;
         this.wheelAxis = options.wheelAxis ? options.wheelAxis.clone().normalize() : null;
+        this.layer = options.layer;
+        this.collisionMask = options.collisionMask;
 
         // Directly bound to GameObject transform position
         this.position = this.transform.position;
@@ -35,7 +37,23 @@ export class RigidBody extends Component {
 
     start() {
         this.collider = this.gameObject.getComponent(Collider) ?? null;
+        if (this.collider) {
+            if (this.layer !== undefined) this.collider.layer = this.layer;
+            if (this.collisionMask !== undefined) this.collider.collisionMask = this.collisionMask;
+            if (this.collider.type === 'capsule' && this.lockRotation === false) {
+                // Capsules default to upright character orientation unless explicitly unlocked
+                this.lockRotation = true;
+            }
+        }
         this.engine?.physicsEngine.addRigidBody(this);
+    }
+
+    getLayer() {
+        return this.collider?.layer ?? this.layer ?? CollisionLayers.DEFAULT;
+    }
+
+    getCollisionMask() {
+        return this.collider?.collisionMask ?? this.collisionMask ?? CollisionLayers.ALL;
     }
 
     onDestroy() {
@@ -115,6 +133,21 @@ export class RigidBody extends Component {
                     comp.onCollision(other, axis);
                 }
             }
+        }
+    }
+
+    handleTrigger(phase, other) {
+        const methodName = phase === 'enter'
+            ? 'onTriggerEnter'
+            : (phase === 'stay' ? 'onTriggerStay' : 'onTriggerExit');
+        for (const comp of this.gameObject.components) {
+            if (typeof comp[methodName] === 'function') {
+                comp[methodName](other);
+            }
+        }
+        if (phase === 'enter' || phase === 'exit') {
+            this.gameObject?.events?.emit(`trigger:${phase}`, other, this);
+            this.engine?.events?.emit(`trigger:${phase}`, this, other);
         }
     }
 }

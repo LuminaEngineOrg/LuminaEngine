@@ -6,7 +6,7 @@
 
 ---
 
-## Возможности (v1.7.0)
+## Возможности (v1.8.0)
 
 - **Ядро Entity-Component:** `Engine`, `GameObject`, `Component` с полным жизненным циклом (`start`, `fixedUpdate`, `update`, `lateUpdate`, `onDestroy`, `dispose`), иерархией parent/child, тегами, поиском и динамическим добавлением/удалением компонентов.
 - **Сцены и управление мирами:** `Scene` (изолированная иерархия `GameObject`, камеры, освещение, скайбокс, туман, фон) и `SceneManager` (переключение сцен `single`, аддитивная загрузка `additive`, `loadScene` / `unloadScene`).
@@ -15,7 +15,7 @@
 - **Камеры и окружение:** `CameraComponent` (перспективная/ортографическая, несколько камер в сцене, переключение активной), контроллеры `OrbitCamera`, `FirstPersonCamera`, `FollowCamera`, а также `EnvironmentSystem` (PMREM HDRI, `.hdr` загрузчик, процедурное небо и viewport-пресеты LuBench).
 - **Ресурсы и LuBench:** `AssetManager` (кэш и дедупликация текстур, геометрий, материалов, аудио, glTF/GLB, пакетная предзагрузка `preload`) и `LuAssetLoader` для формата **LuBench Asset Format** (`.luasset.json`, `.luprefab.json`, `manifest.json` с PBR-картами, кастомными GLSL-шейдерами, коллайдерами и джоинтами).
 - **Рендеринг (Three.js r160+):** `Renderer` с `PCFSoftShadowMap`, `SRGBColorSpace`, ACES Filmic Tone Mapping, аддитивной композицией сцен, управлением `pixelRatio` и автоматическим ресайзом.
-- **Физика:** `PhysicsEngine` (15-осевой OBB SAT, контактные манифольды, опрокидывание на уступах, вращение и трение обода колёс, многоточечный `HeightfieldCollider`), `RigidBody`, механические `Joint` (weld, hinge, wheel, lever, slider, spring), коллайдеры `BoxCollider`, `SphereCollider`, `HeightfieldCollider`.
+- **Физика 2.0 (собственный солвер):** `PhysicsEngine` (Spatial Broadphase `SpatialHashGrid` / `Octree`, 15-осевой OBB SAT, контактные манифольды, опрокидывание на уступах, вращение и трение обода колёс, слои коллизий `CollisionLayers`, триггеры `onTriggerEnter`/`Stay`/`Exit`, `raycast`/`raycastAll`/`sphereCast`/`overlapSphere`/`overlapBox`), `RigidBody`, механические `Joint`, коллайдеры `BoxCollider`, `SphereCollider`, `CapsuleCollider`, `HeightfieldCollider` и статический `MeshCollider` (`TriangleBVH`).
 - **Ввод:** `InputManager` (клавиатура, мышь, Pointer Lock, колёсико, виртуальный ввод) и независимый настраиваемый `TouchControls` для мобильных устройств.
 - **Чистая ESM-библиотека с TypeScript-типами (`.d.ts`):** строгая типизация всего публичного API, `package.json` и юнит-тесты (`npm test`).
 

@@ -18,6 +18,8 @@ export interface RigidBodyOptions {
     alignToSurface?: boolean;
     rollingRadius?: number | null;
     wheelAxis?: THREE.Vector3 | null;
+    layer?: number;
+    collisionMask?: number;
 }
 
 export class RigidBody extends Component {
@@ -52,6 +54,9 @@ export class RigidBody extends Component {
     applyForce(force: THREE.Vector3, deltaTime: number): void;
     applyAngularImpulse(angularImpulse: THREE.Vector3): void;
     handleCollisions(others: RigidBody[], axis: 'X' | 'Y' | 'Z'): void;
+    handleTrigger(phase: 'enter' | 'stay' | 'exit', other: RigidBody): void;
+    getLayer(): number;
+    getCollisionMask(): number;
 }
 
 export default RigidBody;

@@ -14,6 +14,8 @@ import { AssetManager } from '../assets/AssetManager.js';
 import { ShaderSystem } from '../graphics/ShaderSystem.js';
 import { PostProcessingPipeline } from '../graphics/PostProcessing.js';
 import { EnvironmentSystem } from '../graphics/EnvironmentSystem.js';
+import { AudioEngine } from '../audio/AudioEngine.js';
+import { PrefabSystem } from '../serialization/PrefabSystem.js';
 
 export class Engine {
     /**
@@ -53,6 +55,8 @@ export class Engine {
         this.shaders = new ShaderSystem(this);
         this.postProcessing = new PostProcessingPipeline(this.renderer, options.postProcessing);
         this.environment = new EnvironmentSystem(this);
+        this.audio = new AudioEngine({ ...(options.audio ?? {}), events: this.events });
+        this.prefabs = new PrefabSystem(this);
         this.sceneManager = new SceneManager(this);
 
         if (this.renderer) {
@@ -227,16 +231,18 @@ export class Engine {
         this.events.emit('engine:update', tick.deltaTime, tick.unscaledDeltaTime);
         this.sceneManager.lateUpdate(tick.deltaTime);
 
+        const activeCam = this.getActiveThreeCamera();
+        this.audio.attachToCamera(activeCam);
         const viewW = this.renderer?.width ?? 1;
         const viewH = this.renderer?.height ?? 1;
-        this.shaders.update(this.time.elapsedTime, tick.deltaTime, viewW, viewH, this.getActiveThreeCamera());
+        this.shaders.update(this.time.elapsedTime, tick.deltaTime, viewW, viewH, activeCam);
 
         if (this.renderer) {
             const activeScenes = this.sceneManager.getActiveScenes();
             if (activeScenes.length > 0) {
-                this.renderer.renderScenes(activeScenes, this.activeScene, this.getActiveThreeCamera());
+                this.renderer.renderScenes(activeScenes, this.activeScene, activeCam);
             } else {
-                this.renderer.render(null, this.getActiveThreeCamera());
+                this.renderer.render(null, activeCam);
             }
         }
 
@@ -264,6 +270,7 @@ export class Engine {
         this.shaders.dispose();
         this.postProcessing.dispose();
         this.environment.dispose();
+        this.audio.dispose();
         this.assets.dispose();
         this.inputManager.dispose();
         this.renderer?.dispose();

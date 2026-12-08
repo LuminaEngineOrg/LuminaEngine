@@ -3,7 +3,7 @@
 // author: Nazaryan A.K.
 // github: @Sl1dee36
 
-export const VERSION = '1.8.0';
+export const VERSION = '1.9.0';
 
 export { Engine } from './core/Engine.js';
 export { Scene } from './core/Scene.js';
@@ -72,3 +72,17 @@ export {
 } from './physics/Colliders.js';
 export { SpatialHashGrid, Octree } from './physics/Broadphase.js';
 export { TriangleBVH, closestPointOnTriangle, intersectRayTriangle } from './physics/BVH.js';
+
+export { AnimationComponent } from './animation/AnimationComponent.js';
+export { AudioEngine, AudioSourceComponent } from './audio/AudioEngine.js';
+export {
+    ParticleSystem,
+    ParticlePresets,
+    evaluateScalarCurve,
+    evaluateColorGradient
+} from './effects/ParticleSystem.js';
+export {
+    Prefab,
+    PrefabSystem,
+    SceneSerializer
+} from './serialization/PrefabSystem.js';

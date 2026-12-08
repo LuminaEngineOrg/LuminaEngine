@@ -235,3 +235,20 @@ const touch = new TouchControls(engine.inputManager, {
 ### 7.4 Пространственные запросы (`PhysicsEngine`)
 - `raycast(origin, dir, maxDist, layerMaskOrOptions)` и `raycastAll(...)` — аналитические пересечения для Sphere, OBB, Capsule, Heightfield и BVH MeshCollider.
 - `sphereCast(origin, dir, radius, maxDist, layerMaskOrOptions)`, `overlapSphere(center, radius, ...)`, `overlapBox(center, size, ...)`.
+
+---
+
+## 8. Анимация, аудио, частицы и префабы (v1.9.0)
+
+### 8.1 `AnimationComponent` (`lumina/animation/AnimationComponent.js`)
+- Обёртка над `THREE.AnimationMixer`: `addClip` / `addClips`, `play`, `crossFadeTo`, `defineState` / `setState`, `setWeight`, `pause` / `resume`, `seek`.
+- Ключевые события `addKeyframeEvent(clipName, timeSec, eventName, payload)` вызывают `onKeyframe(ev)` на компонентах и публикуют `animation:keyframe` в `EventBus`.
+
+### 8.2 `AudioEngine` и `AudioSourceComponent` (`lumina/audio/AudioEngine.js`)
+- Доступен на `engine.audio`. Поддерживает микшерные шины `master`, `music`, `sfx`, `ui` (+ `createBus`), управление громкостью/мутом, `play2D` / `playOneShot` / `playMusic`, процедурный генератор `createProceduralSound` и 3D-позиционный звук через `AudioSourceComponent`.
+
+### 8.3 `ParticleSystem` (`lumina/effects/ParticleSystem.js`)
+- Инстансированная система частиц (`THREE.InstancedMesh`, 1 draw call), формы `point` / `sphere` / `cone` / `box`, `burst(count)`, кривые `sizeOverLifetime` и градиент `colorOverLifetime`, а также готовые пресеты `ParticlePresets` (`fire`, `smoke`, `sparks`, `trail`, `magic`).
+
+### 8.4 Префабы и сериализация сцен (`lumina/serialization/PrefabSystem.js`)
+- `engine.prefabs` (`PrefabSystem`), `Prefab` и `SceneSerializer`: сериализация `GameObject` в `.luprefab` JSON (`createPrefab` / `instantiate` с `overrides`), полная сериализация и восстановление сцен `.luscene` (`serializeScene` / `deserializeScene`) и регистрация кастомных компонентов (`registerComponent`).

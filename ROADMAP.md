@@ -67,16 +67,16 @@
 
 ---
 
-## Этап 4 — Анимация, аудио и префабы (v1.9.0)
+## Этап 4 — Анимация, аудио и префабы (v1.9.0 — выполнено)
 
-- [ ] **AnimationComponent**
-  - Обёртка над `THREE.AnimationMixer` с блендингом состояний, кроссфейдами и событиями на ключевых кадрах (поддержка скелетных glTF-ассетов).
-- [ ] **AudioEngine**
-  - Web Audio API / `THREE.AudioListener`: 2D-звуки, 3D-позиционный звук, микшерные шины (Master / Music / SFX / UI).
-- [ ] **Prefabs & Сериализация сцен**
-  - Сохранение и инстанцирование `GameObject`-префабов в JSON (`.luprefab` / `.luscene`), редактируемых визуально.
-- [ ] **Система частиц (ParticleSystem)**
-  - GPU-friendly инстансированные частицы (огонь, дым, искры, следы) с настройкой кривых цвета и размера.
+- [x] **AnimationComponent**
+  - Обёртка над `THREE.AnimationMixer` с блендингом состояний (`defineState` / `setState`), кроссфейдами (`crossFadeTo`) и событиями на ключевых кадрах (`addKeyframeEvent`, `onKeyframe`, `EventBus`), совместимая со скелетными glTF-ассетами.
+- [x] **AudioEngine**
+  - Web Audio API / `THREE.AudioListener`: 2D-звуки (`play2D` / `playOneShot` / `playMusic`), 3D-позиционный звук (`AudioSourceComponent`), процедурный синтез буферов (`createProceduralSound`) и микшерные шины (`master` / `music` / `sfx` / `ui` + кастомные шины).
+- [x] **Prefabs & Сериализация сцен**
+  - `Prefab`, `PrefabSystem` (`engine.prefabs`) и `SceneSerializer`: сохранение и инстанцирование `GameObject`-префабов с оверрайдами в JSON (`.luprefab`) и полная сериализация/загрузка сцен (`.luscene`), включая реестр пользовательских компонентов.
+- [x] **Система частиц (ParticleSystem)**
+  - GPU-friendly инстансированные частицы (`THREE.InstancedMesh`, 1 draw call на эмиттер) с формами эмиттера (`point`/`sphere`/`cone`/`box`), `burst()`, кривыми размера и градиентом цвета (`sizeOverLifetime` / `colorOverLifetime`) и готовыми пресетами (`fire`, `smoke`, `sparks`, `trail`, `magic`).
 
 ---
 

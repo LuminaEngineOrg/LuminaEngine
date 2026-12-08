@@ -163,3 +163,46 @@ export {
     type BVHOptions,
     type BVHRaycastHit
 } from './physics/BVH.js';
+export {
+    AnimationComponent,
+    type AnimationComponentOptions,
+    type AnimationStateConfig,
+    type AnimationPlayOptions,
+    type AnimationCrossFadeOptions,
+    type AnimationKeyframeEventData
+} from './animation/AnimationComponent.js';
+export {
+    AudioEngine,
+    AudioSourceComponent,
+    type AudioEngineOptions,
+    type ProceduralSoundOptions,
+    type Play2DOptions,
+    type AudioPlaybackHandle,
+    type AudioSourceOptions
+} from './audio/AudioEngine.js';
+export {
+    ParticleSystem,
+    ParticlePresets,
+    evaluateScalarCurve,
+    evaluateColorGradient,
+    type ParticleShape,
+    type ParticleBlending,
+    type ParticleGeometryType,
+    type ParticlePresetName,
+    type ScalarKeyframe,
+    type ColorGradientStop,
+    type ScalarCurve,
+    type ParticleSystemOptions
+} from './effects/ParticleSystem.js';
+export {
+    Prefab,
+    PrefabSystem,
+    SceneSerializer,
+    type SerializedTransform,
+    type SerializedComponent,
+    type SerializedGameObject,
+    type SerializedPrefab,
+    type SerializedScene,
+    type PrefabInstantiateOverrides,
+    type ComponentSerializerHandlers
+} from './serialization/PrefabSystem.js';

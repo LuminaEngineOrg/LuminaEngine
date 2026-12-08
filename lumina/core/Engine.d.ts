@@ -1,10 +1,12 @@
 import type * as THREE from 'three';
 import type { AssetManager, AssetManagerOptions } from '../assets/AssetManager.js';
+import type { AudioEngine, AudioEngineOptions } from '../audio/AudioEngine.js';
 import type { CameraComponent } from '../graphics/CameraComponent.js';
 import type { EnvironmentSystem } from '../graphics/EnvironmentSystem.js';
 import type { PostProcessingOptions, PostProcessingPipeline } from '../graphics/PostProcessing.js';
 import type { ShaderSystem } from '../graphics/ShaderSystem.js';
 import type { PhysicsEngine, PhysicsEngineOptions } from '../physics/PhysicsEngine.js';
+import type { PrefabSystem } from '../serialization/PrefabSystem.js';
 import type { EventBus, EventListener, UnsubscribeFn } from './EventBus.js';
 import type { GameObject } from './GameObject.js';
 import type { InputManager, InputManagerOptions } from './InputManager.js';
@@ -21,6 +23,7 @@ export interface EngineOptions {
     input?: InputManagerOptions;
     time?: TimeManagerOptions;
     assets?: AssetManagerOptions;
+    audio?: AudioEngineOptions;
     maxDeltaTime?: number;
     defaultSceneName?: string;
 }
@@ -36,6 +39,8 @@ export class Engine {
     shaders: ShaderSystem;
     postProcessing: PostProcessingPipeline;
     environment: EnvironmentSystem;
+    audio: AudioEngine;
+    prefabs: PrefabSystem;
     sceneManager: SceneManager;
     lastTime: number;
     isRunning: boolean;

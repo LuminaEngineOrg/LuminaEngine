@@ -1,6 +1,6 @@
 {
   "name": "@lumina-engine/core",
-  "version": "1.9.0",
+  "version": "2.0.0",
   "description": "Lightweight 3D game engine built with JavaScript and Three.js around a modular Entity-Component architecture.",
   "type": "module",
   "main": "./lumina/index.js",
@@ -41,6 +41,14 @@
     "./serialization/*": {
       "types": "./lumina/serialization/*.d.ts",
       "import": "./lumina/serialization/*.js"
+    },
+    "./debug/*": {
+      "types": "./lumina/debug/*.d.ts",
+      "import": "./lumina/debug/*.js"
+    },
+    "./devtools/*": {
+      "types": "./lumina/devtools/*.d.ts",
+      "import": "./lumina/devtools/*.js"
     }
   },
   "files": [

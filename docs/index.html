@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LuminaEngine v2.0 — Интерактивная документация</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1120'/%3E%3Cpolygon points='16,4 28,25 4,25' fill='%2338bdf8'/%3E%3C/svg%3E" />
+    <style>
+        :root {
+            --bg: #080c15;
+            --surface: #0f172a;
+            --surface-2: #162036;
+            --border: rgba(148, 163, 184, 0.16);
+            --text: #e2e8f0;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --accent-2: #818cf8;
+            --green: #22c55e;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font: 15px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            display: grid;
+            grid-template-columns: 270px 1fr;
+            min-height: 100vh;
+        }
+        aside {
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            padding: 20px 16px;
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            overflow-y: auto;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 14px;
+        }
+        .brand h1 { font-size: 18px; margin: 0; color: #fff; }
+        .badge {
+            background: rgba(56, 189, 248, 0.18);
+            color: var(--accent);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            border-radius: 999px;
+            padding: 2px 9px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        #search {
+            width: 100%;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 10px;
+            color: var(--text);
+            font-size: 13px;
+            margin-bottom: 14px;
+            outline: none;
+        }
+        #search:focus { border-color: var(--accent); }
+        nav a {
+            display: block;
+            padding: 6px 10px;
+            border-radius: 6px;
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 13.5px;
+            margin-bottom: 2px;
+        }
+        nav a:hover, nav a.active {
+            background: var(--surface-2);
+            color: #fff;
+        }
+        main {
+            padding: 32px 44px;
+            max-width: 1040px;
+        }
+        .hero {
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(129, 140, 248, 0.12));
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 24px 28px;
+            margin-bottom: 28px;
+        }
+        .hero h2 { margin: 0 0 8px; font-size: 26px; color: #fff; }
+        .hero p { margin: 0 0 14px; color: var(--muted); }
+        .pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+        .pill {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 4px 10px;
+            font-size: 12.5px;
+            color: #cbd5e1;
+        }
+        section {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px 24px;
+            margin-bottom: 18px;
+        }
+        section.hidden { display: none; }
+        section h3 {
+            margin: 0 0 8px;
+            color: var(--accent);
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .module-path {
+            font: 12px ui-monospace, SFMono-Regular, Consolas, monospace;
+            color: var(--muted);
+        }
+        .api-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: 10px 0 14px;
+        }
+        .api-tag {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 2px 8px;
+            font: 12.5px ui-monospace, SFMono-Regular, Consolas, monospace;
+            color: #f8fafc;
+        }
+        pre {
+            margin: 0;
+            background: #060a12;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 14px;
+            overflow-x: auto;
+            font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+            color: #e2e8f0;
+        }
+        .copy-btn {
+            float: right;
+            background: var(--surface-2);
+            color: var(--muted);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 3px 8px;
+            font-size: 11.5px;
+            cursor: pointer;
+        }
+        .copy-btn:hover { color: #fff; border-color: var(--accent); }
+        @media (max-width: 820px) {
+            body { grid-template-columns: 1fr; }
+            aside { position: static; height: auto; }
+            main { padding: 20px; }
+        }
+    </style>
+</head>
+<body>
+    <aside>
+        <div class="brand">
+            <h1>LuminaEngine</h1>
+            <span class="badge">v2.0.0</span>
+        </div>
+        <input id="search" type="search" placeholder="Поиск по API и модулям..." />
+        <nav id="nav"></nav>
+    </aside>
+
+    <main>
+        <div class="hero">
+            <h2>LuminaEngine v2.0 — 3D Game Engine</h2>
+            <p>Модульный Entity-Component 3D-движок на JavaScript (ESM) и Three.js с собственным физическим солвером, пост-обработкой, анимацией, аудио, GPU-частицами, префабами и Live Link с LuBench.</p>
+            <div class="pill-row">
+                <span class="pill">npm i @lumina-engine/core</span>
+                <span class="pill">Полные TypeScript .d.ts</span>
+                <span class="pill">Собственная физика 2.0</span>
+                <span class="pill">LuBench Live Link</span>
+            </div>
+        </div>
+        <div id="sections"></div>
+    </main>
+
+    <script>
+        const DOCS = [
+            {
+                id: 'core',
+                title: '1. Ядро, Сцены, События и Время',
+                path: 'lumina/core/*',
+                summary: 'Entity-Component ядро (Engine, GameObject, Component), менеджер сцен с single/additive загрузкой, шина EventBus и TimeManager с фиксированным шагом.',
+                apis: ['Engine', 'Scene', 'SceneManager', 'GameObject', 'Component', 'EventBus', 'TimeManager', 'InputManager', 'TouchControls'],
+                code: `import { Engine, Scene, GameObject } from '@lumina-engine/core';
+
+const engine = new Engine('game-canvas', {
+    renderer: { shadows: true },
+    time: { fixedDeltaTime: 1 / 60 }
+});
+
+const level = new Scene('Level1');
+await engine.loadScene(level, { mode: 'single' });
+engine.start();`
+            },
+            {
+                id: 'assets',
+                title: '2. AssetManager и формат LuBench (.luasset)',
+                path: 'lumina/assets/*',
+                summary: 'Асинхронная предзагрузка и кэширование текстур, GLTF/GLB, материалов и нативный загрузчик ассетов из LuBench Studio.',
+                apis: ['AssetManager', 'parseLuAssetManifest', 'LuAssetBundle'],
+                code: `const bundle = await engine.assets.loadLuAsset('/assets/Lumina_GT_Coupe.luasset.json');
+bundle.instantiate({ target: engine.activeScene });`
+            },
+            {
+                id: 'graphics',
+                title: '3. Шейдеры, Пост-обработка, Камеры и HDRI',
+                path: 'lumina/graphics/*',
+                summary: 'CustomMaterial с валидацией и hotReload GLSL, компилятор графов LuBench, круговой Jimenez Bloom, ACES/AgX/Neutral Tone Mapping, SSAO, FXAA/SMAA, камеры и PMREM-окружение.',
+                apis: ['CustomMaterial', 'ShaderSystem', 'compileLuBenchShaderGraph', 'PostProcessingPipeline', 'CameraComponent', 'OrbitCamera', 'FirstPersonCamera', 'FollowCamera', 'EnvironmentSystem', 'createProceduralSky'],
+                code: `engine.environment.applyPreset(scene, 'sunset_golden');
+engine.postProcessing.configure({
+    enabled: true,
+    toneMapping: 'aces',
+    bloom: { enabled: true, strength: 0.55, threshold: 0.85 },
+    antiAliasing: 'smaa'
+});
+
+const holo = engine.shaders.createFromPreset('Hologram_Scan');
+engine.shaders.hotReload(holo, { uniforms: { uIntensity: 1.5 } });`
+            },
+            {
+                id: 'physics',
+                title: '4. Физика 2.0 (собственный солвер)',
+                path: 'lumina/physics/*',
+                summary: 'Spatial Broadphase (SpatialHashGrid / Octree), 15-осевой OBB SAT, CapsuleCollider с подъёмом по ступенькам, статический MeshCollider (TriangleBVH), HeightfieldCollider, слои коллизий, триггеры и Raycasting/Shape Casting.',
+                apis: ['PhysicsEngine', 'RigidBody', 'Joint', 'CollisionLayers', 'BoxCollider', 'SphereCollider', 'CapsuleCollider', 'HeightfieldCollider', 'MeshCollider', 'SpatialHashGrid', 'Octree', 'TriangleBVH'],
+                code: `hero.addComponent(CapsuleCollider, 0.4, 1.8, new THREE.Vector3(), {
+    layer: CollisionLayers.PLAYER,
+    stepHeight: 0.36
+});
+hero.addComponent(RigidBody, { bodyType: 'dynamic' });
+
+const hit = engine.physicsEngine.raycast(origin, dir, 60, CollisionLayers.ENEMY);
+const nearby = engine.physicsEngine.overlapSphere(center, 5.0);`
+            },
+            {
+                id: 'animation',
+                title: '5. Анимация (AnimationComponent)',
+                path: 'lumina/animation/AnimationComponent.js',
+                summary: 'Обёртка над THREE.AnimationMixer со стейт-машиной, плавными кроссфейдами и событиями на ключевых кадрах (keyframe events).',
+                apis: ['AnimationComponent'],
+                code: `const anim = hero.addComponent(AnimationComponent, { clips: gltf.animations });
+anim.defineState('idle', { clip: 'Idle', fadeDuration: 0.25 });
+anim.defineState('run', { clip: 'Run', fadeDuration: 0.15 });
+anim.addKeyframeEvent('Run', 0.2, 'footstep', { foot: 'L' });
+anim.setState('run');`
+            },
+            {
+                id: 'audio',
+                title: '6. Аудио (AudioEngine & 3D AudioSource)',
+                path: 'lumina/audio/AudioEngine.js',
+                summary: 'Web Audio API и THREE.AudioListener с микшерными шинами (master/music/sfx/ui), 2D/3D звуком и процедурным синтезатором SFX.',
+                apis: ['AudioEngine', 'AudioSourceComponent'],
+                code: `engine.audio.setBusVolume('sfx', 0.8);
+engine.audio.createProceduralSound('laser', { frequency: 900, endFrequency: 240, duration: 0.2, type: 'sawtooth' });
+engine.audio.playOneShot('laser', { bus: 'sfx' });
+
+turret.addComponent(AudioSourceComponent, { sound: 'laser', spatial: true, refDistance: 4 });`
+            },
+            {
+                id: 'particles',
+                title: '7. GPU-Частицы (ParticleSystem)',
+                path: 'lumina/effects/ParticleSystem.js',
+                summary: 'Инстансированный рендеринг на THREE.InstancedMesh (1 draw call на эмиттер), формы эмиттера, burst(), кривые размера/цвета и готовые пресеты.',
+                apis: ['ParticleSystem', 'ParticlePresets', 'evaluateScalarCurve', 'evaluateColorGradient'],
+                code: `const fire = campfire.addComponent(ParticleSystem, {
+    preset: 'fire',
+    maxParticles: 160,
+    rate: 55
+});
+fire.burst(30);`
+            },
+            {
+                id: 'prefabs',
+                title: '8. Префабы и сериализация сцен (.luprefab / .luscene)',
+                path: 'lumina/serialization/PrefabSystem.js',
+                summary: 'Сохранение и клонирование иерархий GameObject с оверрайдами и полная JSON-сериализация сцен с поддержкой кастомных компонентов.',
+                apis: ['Prefab', 'PrefabSystem', 'SceneSerializer'],
+                code: `engine.prefabs.createPrefab(turret, 'Turret');
+const clone = engine.prefabs.instantiate('Turret', { position: [10, 0, -4] });
+
+const sceneJson = engine.prefabs.stringifyScene(engine.activeScene);
+const restored = engine.prefabs.deserializeScene(sceneJson);`
+            },
+            {
+                id: 'devtools',
+                title: '9. Debug Overlay, Gizmos, Live Link и Оптимизация',
+                path: 'lumina/debug/*, lumina/devtools/*, lumina/graphics/RenderOptimizer.js',
+                summary: 'Оверлей производительности (FPS / draw calls / память), 3D-гизмо коллайдеров и лучей, WebSocket Live Link с LuBench, LODComponent, автоматический InstanceBatcher и CullHintComponent.',
+                apis: ['DebugSystem', 'DebugOverlay', 'DebugGizmos', 'LiveLinkClient', 'LODComponent', 'InstanceBatcher', 'CullHintComponent'],
+                code: `engine.debug.showOverlay();
+engine.debug.showColliders = true;
+engine.debug.drawRay(origin, dir, 12, 0x22c55e, 1.0);
+
+engine.liveLink.connect('ws://127.0.0.1:4820');
+
+const batcher = new InstanceBatcher();
+const report = batcher.batchScene(engine.activeScene);
+console.log('Saved draw calls:', report.drawCallsSaved);`
+            }
+        ];
+
+        const navEl = document.getElementById('nav');
+        const sectionsEl = document.getElementById('sections');
+
+        for (const doc of DOCS) {
+            const a = document.createElement('a');
+            a.href = `#${doc.id}`;
+            a.textContent = doc.title;
+            navEl.appendChild(a);
+
+            const sec = document.createElement('section');
+            sec.id = doc.id;
+            sec.dataset.search = `${doc.title} ${doc.summary} ${doc.apis.join(' ')}`.toLowerCase();
+
+            const tagsHtml = doc.apis.map(api => `<span class="api-tag">${api}</span>`).join('');
+            sec.innerHTML = `
+                <h3><span>${doc.title}</span><span class="module-path">${doc.path}</span></h3>
+                <p style="margin:0;color:var(--muted)">${doc.summary}</p>
+                <div class="api-list">${tagsHtml}</div>
+                <button class="copy-btn">Копировать</button>
+                <pre><code></code></pre>
+            `;
+            sec.querySelector('code').textContent = doc.code;
+            const copyBtn = sec.querySelector('.copy-btn');
+            copyBtn.onclick = () => {
+                navigator.clipboard?.writeText(doc.code);
+                copyBtn.textContent = 'Скопировано!';
+                setTimeout(() => (copyBtn.textContent = 'Копировать'), 1200);
+            };
+            sectionsEl.appendChild(sec);
+        }
+
+        document.getElementById('search').addEventListener('input', (e) => {
+            const q = e.target.value.trim().toLowerCase();
+            for (const sec of sectionsEl.querySelectorAll('section')) {
+                sec.classList.toggle('hidden', q !== '' && !sec.dataset.search.includes(q));
+            }
+        });
+    </script>
+</body>
+</html>

@@ -80,13 +80,13 @@
 
 ---
 
-## Этап 5 — Инструменты разработчика и v2.0 (Ecosystem)
+## Этап 5 — Инструменты разработчика и v2.0 (Ecosystem — выполнено)
 
-- [ ] **Debug Overlay & Gizmos**
-  - Встроенный оверлей (FPS, draw calls, triangles, память) и визуализация коллайдеров, лучей и осей координат.
-- [ ] **Live Link с LuBench**
-  - Локальный WebSocket-мост: изменение модели, текстуры или шейдера в LuBench мгновенно обновляет объект в запущенной игре на LuminaEngine без перезагрузки страницы.
-- [ ] **Оптимизация рендера**
-  - Автоматический инстансинг (`InstancedMesh`), LOD-компонент, Frustum/Occlusion-подсказки.
-- [ ] **Публикация в npm & Документация**
-  - CI/CD (GitHub Actions: тесты, сборка типов, релиз), сайт с интерактивной документацией и отдельным репозиторием `LuminaEngine-Examples`.
+- [x] **Debug Overlay & Gizmos**
+  - `DebugOverlay`, `DebugGizmos` и `DebugSystem` (`engine.debug`): встроенный оверлей (FPS, frame time, draw calls, triangles, GPU геометрии/текстуры, память) и 3D-визуализация коллайдеров (`showColliders`), осей (`showAxes`), лучей (`drawRay`), линий, сфер и боксов.
+- [x] **Live Link с LuBench**
+  - `LiveLinkClient` (`engine.liveLink`): локальный WebSocket-мост (`ws://127.0.0.1:4820`) для мгновенного обновления GLSL-шейдеров (`shader:update`), PBR-материалов (`material:update`), `.luasset`-моделей (`asset:update`), трансформов, префабов и окружения без перезагрузки страницы.
+- [x] **Оптимизация рендера**
+  - `InstanceBatcher` (автоматический инстансинг статических мешей в `THREE.InstancedMesh`), `LODComponent` (переключение уровней детализации с гистерезисом и `cullDistance`) и `CullHintComponent` (Frustum / Distance / Screen-size / Occlusion-подсказки).
+- [x] **Публикация в npm & Документация**
+  - GitHub Actions CI/CD (`.github/workflows/ci.yml` и `.github/workflows/release.yml`: автотесты, проверка `.d.ts` типов, проверка сборки и релиз в npm), интерактивный сайт документации `docs/index.html`.

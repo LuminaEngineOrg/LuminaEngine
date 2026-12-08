@@ -252,3 +252,18 @@ const touch = new TouchControls(engine.inputManager, {
 
 ### 8.4 Префабы и сериализация сцен (`lumina/serialization/PrefabSystem.js`)
 - `engine.prefabs` (`PrefabSystem`), `Prefab` и `SceneSerializer`: сериализация `GameObject` в `.luprefab` JSON (`createPrefab` / `instantiate` с `overrides`), полная сериализация и восстановление сцен `.luscene` (`serializeScene` / `deserializeScene`) и регистрация кастомных компонентов (`registerComponent`).
+
+---
+
+## 9. Инструменты разработчика, Live Link и оптимизация (v2.0.0)
+
+### 9.1 Debug Overlay & Gizmos (`lumina/debug/DebugTools.js`)
+- `engine.debug` (`DebugSystem`): `showOverlay()` / `hideOverlay()` / `getStats()`, флаги `showColliders` и `showAxes`, а также временные гизмо-примитивы `drawRay`, `drawLine`, `drawBox`, `drawSphere`, `drawAxes`.
+
+### 9.2 Live Link с LuBench (`lumina/devtools/LiveLinkClient.js`)
+- `engine.liveLink` (`LiveLinkClient`): подключение по WebSocket (`connect('ws://127.0.0.1:4820')`), привязка объектов (`bindAsset`, `bindMaterial`) и горячее применение сообщений `shader:update`, `material:update`, `transform:update`, `asset:update`, `environment:update`, `prefab:spawn`.
+
+### 9.3 Оптимизация рендера (`lumina/graphics/RenderOptimizer.js`)
+- `LODComponent` — переключение уровней детализации по расстоянию с гистерезисом и `cullDistance`.
+- `InstanceBatcher` — автоматическое объединение одинаковых статических мешей сцены в `THREE.InstancedMesh` (`batchScene` / `unbatch`).
+- `CullHintComponent` — отсечение по frustum, `maxDistance`, `minScreenSize` и флагу `occluded`.

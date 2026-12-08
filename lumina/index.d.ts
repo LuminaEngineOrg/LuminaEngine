@@ -206,3 +206,28 @@ export {
     type PrefabInstantiateOverrides,
     type ComponentSerializerHandlers
 } from './serialization/PrefabSystem.js';
+export {
+    DebugOverlay,
+    DebugGizmos,
+    DebugSystem,
+    type DebugStats,
+    type DebugOverlayOptions,
+    type DebugGizmosOptions,
+    type DebugSystemOptions
+} from './debug/DebugTools.js';
+export {
+    LiveLinkClient,
+    type LiveLinkOptions,
+    type LiveLinkMessage,
+    type LiveLinkResult
+} from './devtools/LiveLinkClient.js';
+export {
+    LODComponent,
+    InstanceBatcher,
+    CullHintComponent,
+    type LODLevel,
+    type LODComponentOptions,
+    type InstanceBatchOptions,
+    type InstanceBatchReport,
+    type CullHintOptions
+} from './graphics/RenderOptimizer.js';

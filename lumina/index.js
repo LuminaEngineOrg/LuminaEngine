@@ -3,7 +3,7 @@
 // author: Nazaryan A.K.
 // github: @Sl1dee36
 
-export const VERSION = '1.9.0';
+export const VERSION = '2.0.0';
 
 export { Engine } from './core/Engine.js';
 export { Scene } from './core/Scene.js';
@@ -86,3 +86,15 @@ export {
     PrefabSystem,
     SceneSerializer
 } from './serialization/PrefabSystem.js';
+
+export {
+    DebugOverlay,
+    DebugGizmos,
+    DebugSystem
+} from './debug/DebugTools.js';
+export { LiveLinkClient } from './devtools/LiveLinkClient.js';
+export {
+    LODComponent,
+    InstanceBatcher,
+    CullHintComponent
+} from './graphics/RenderOptimizer.js';

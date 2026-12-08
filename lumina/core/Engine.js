@@ -16,6 +16,8 @@ import { PostProcessingPipeline } from '../graphics/PostProcessing.js';
 import { EnvironmentSystem } from '../graphics/EnvironmentSystem.js';
 import { AudioEngine } from '../audio/AudioEngine.js';
 import { PrefabSystem } from '../serialization/PrefabSystem.js';
+import { DebugSystem } from '../debug/DebugTools.js';
+import { LiveLinkClient } from '../devtools/LiveLinkClient.js';
 
 export class Engine {
     /**
@@ -57,6 +59,8 @@ export class Engine {
         this.environment = new EnvironmentSystem(this);
         this.audio = new AudioEngine({ ...(options.audio ?? {}), events: this.events });
         this.prefabs = new PrefabSystem(this);
+        this.debug = new DebugSystem(this, options.debug);
+        this.liveLink = new LiveLinkClient(this, options.liveLink);
         this.sceneManager = new SceneManager(this);
 
         if (this.renderer) {
@@ -236,6 +240,7 @@ export class Engine {
         const viewW = this.renderer?.width ?? 1;
         const viewH = this.renderer?.height ?? 1;
         this.shaders.update(this.time.elapsedTime, tick.deltaTime, viewW, viewH, activeCam);
+        this.debug.update(tick.unscaledDeltaTime);
 
         if (this.renderer) {
             const activeScenes = this.sceneManager.getActiveScenes();
@@ -271,6 +276,8 @@ export class Engine {
         this.postProcessing.dispose();
         this.environment.dispose();
         this.audio.dispose();
+        this.liveLink.dispose();
+        this.debug.dispose();
         this.assets.dispose();
         this.inputManager.dispose();
         this.renderer?.dispose();

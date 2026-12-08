@@ -211,6 +211,12 @@ export class SceneManager {
 
         if (this.engine.renderer) {
             this.engine.renderer.scene = scene.threeScene;
+            if (scene.activeCamera) {
+                this.engine.renderer.camera = scene.activeCamera.threeCamera;
+                scene.activeCamera.setAspect(this.engine.renderer.width / Math.max(this.engine.renderer.height, 1));
+            } else {
+                this.engine.renderer.resetToDefaultCamera?.();
+            }
         }
 
         scene.onActivate();

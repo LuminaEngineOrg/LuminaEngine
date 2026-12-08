@@ -11,6 +11,9 @@ import { TimeManager } from './TimeManager.js';
 import { Scene } from './Scene.js';
 import { SceneManager } from './SceneManager.js';
 import { AssetManager } from '../assets/AssetManager.js';
+import { ShaderSystem } from '../graphics/ShaderSystem.js';
+import { PostProcessingPipeline } from '../graphics/PostProcessing.js';
+import { EnvironmentSystem } from '../graphics/EnvironmentSystem.js';
 
 export class Engine {
     /**
@@ -47,7 +50,23 @@ export class Engine {
 
         this.physicsEngine = new PhysicsEngine(options.physics);
         this.assets = new AssetManager(options.assets);
+        this.shaders = new ShaderSystem(this);
+        this.postProcessing = new PostProcessingPipeline(this.renderer, options.postProcessing);
+        this.environment = new EnvironmentSystem(this);
         this.sceneManager = new SceneManager(this);
+
+        if (this.renderer) {
+            this.renderer.postProcessing = this.postProcessing;
+            this.renderer.onResize((w, h) => {
+                this.postProcessing.setSize(w, h);
+                const aspect = w / Math.max(h, 1);
+                for (const scene of this.sceneManager.loadedScenes) {
+                    for (const cam of scene.cameras) {
+                        cam.setAspect(aspect);
+                    }
+                }
+            });
+        }
 
         // Initialize default active scene immediately so addGameObject() works synchronously
         const defaultScene = new Scene(options.defaultSceneName ?? 'DefaultScene', {
@@ -87,6 +106,21 @@ export class Engine {
 
     get activeScene() {
         return this.sceneManager.activeScene;
+    }
+
+    get activeCamera() {
+        return this.activeScene?.activeCamera ?? null;
+    }
+
+    getActiveThreeCamera() {
+        return this.activeScene?.activeCamera?.threeCamera ?? this.renderer?.camera ?? null;
+    }
+
+    setActiveCamera(cameraOrName) {
+        if (!this.activeScene) {
+            throw new Error('Engine.setActiveCamera: No active scene loaded.');
+        }
+        return this.activeScene.setActiveCamera(cameraOrName);
     }
 
     get scenes() {
@@ -193,12 +227,16 @@ export class Engine {
         this.events.emit('engine:update', tick.deltaTime, tick.unscaledDeltaTime);
         this.sceneManager.lateUpdate(tick.deltaTime);
 
+        const viewW = this.renderer?.width ?? 1;
+        const viewH = this.renderer?.height ?? 1;
+        this.shaders.update(this.time.elapsedTime, tick.deltaTime, viewW, viewH, this.getActiveThreeCamera());
+
         if (this.renderer) {
             const activeScenes = this.sceneManager.getActiveScenes();
             if (activeScenes.length > 0) {
-                this.renderer.renderScenes(activeScenes, this.activeScene);
+                this.renderer.renderScenes(activeScenes, this.activeScene, this.getActiveThreeCamera());
             } else {
-                this.renderer.render();
+                this.renderer.render(null, this.getActiveThreeCamera());
             }
         }
 
@@ -223,6 +261,9 @@ export class Engine {
         this.stop();
         this.events.emit('engine:dispose', this);
         this.sceneManager.dispose();
+        this.shaders.dispose();
+        this.postProcessing.dispose();
+        this.environment.dispose();
         this.assets.dispose();
         this.inputManager.dispose();
         this.renderer?.dispose();

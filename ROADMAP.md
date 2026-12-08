@@ -35,18 +35,18 @@
 
 ---
 
-## Этап 2 — Графика, материалы и шейдерный пайплайн (v1.7.0)
+## Этап 2 — Графика, материалы и шейдерный пайплайн (v1.7.0 — выполнено)
 
 Прямое сопряжение с редактором материалов, текстур и шейдеров из **LuBench**.
 
-- [ ] **ShaderSystem & CustomMaterial**
+- [x] **ShaderSystem & CustomMaterial**
   - Обёртка над `THREE.ShaderMaterial` с горячей заменой кода, валидацией компиляции и стандартными системными uniforms (`uTime`, `uDeltaTime`, `uResolution`, `uCameraPos`).
   - Загрузка графов/пресетов шейдеров, экспортированных из LuBench.
-- [ ] **PostProcessing Pipeline**
-  - Встроенный модульный стек пост-обработки (`EffectComposer`): Bloom, Tone Mapping (ACES Filmic), SSAO, FXAA/SMAA, Color Grading, Vignette.
-- [ ] **Система камер (`CameraComponent`)**
+- [x] **PostProcessing Pipeline**
+  - Встроенный модульный стек пост-обработки (`EffectComposer`): Bloom, Tone Mapping (ACES Filmic / AgX / Neutral / Reinhard), SSAO, FXAA/SMAA, Color Grading, Vignette.
+- [x] **Система камер (`CameraComponent`)**
   - Несколько камер в сцене, переключение активной камеры, базовые контроллеры (`OrbitCamera`, `FirstPersonCamera`, `FollowCamera`).
-- [ ] **Environment & Lighting Presets**
+- [x] **Environment & Lighting Presets**
   - Поддержка HDRI / PMREM environment maps, процедурное небо и преднастройки освещения, совместимые с viewport-пресетами LuBench.
 
 ---

@@ -1,4 +1,4 @@
-# Техническая документация LuminaEngine (v1.6.0)
+# Техническая документация LuminaEngine (v1.7.0)
 
 Данный документ описывает архитектуру и публичное API веб-движка **LuminaEngine**.
 
@@ -190,3 +190,29 @@ const touch = new TouchControls(engine.inputManager, {
   1. Нативный экспорт LuBench (`.luasset.json` / `.luprefab.json` с `objects`, `evaluatedMesh`, `lods`, `textures`, `shaders`, `physics`, `joint`).
   2. Пакетный `manifest.json` со ссылками на внешние меши (`.glb`/`.gltf`), PBR-карты (`albedo`, `normal`, `roughness`, `metalness`, `ao`, `height`, `emissive`) и внешние/встроенные GLSL-шейдеры с описанием uniform-параметров (`float`, `int`, `bool`, `vec2`, `vec3`, `vec4`, `color`, `texture`).
 - Возвращает `LuAssetBundle` с методом `bundle.instantiate({ target: engineOrScene })`, создающим готовые `GameObject` с материалами, коллайдерами, `RigidBody` и связанными `Joint`.
+
+---
+
+## 6. Графика, шейдеры, камеры и окружение (`lumina/graphics`, v1.7.0)
+
+### 6.1 `CustomMaterial` и `ShaderSystem` (`lumina/graphics/CustomMaterial.js`, `ShaderSystem.js`)
+- Доступен через `engine.shaders`.
+- `CustomMaterial` — обёртка над `THREE.ShaderMaterial` со стандартными системными uniforms (`uTime`, `uDeltaTime`, `uResolution`, `uCameraPos`), обновляемыми каждый кадр автоматически.
+- `validateGLSL(vert, frag, gl?)` — статическая + WebGL-валидация компиляции.
+- `mat.hotReload({ vertexShader, fragmentShader, uniforms })` / `engine.shaders.hotReload(nameOrMat, patch)` — безопасная горячая замена кода без поломки материала при ошибке.
+- `engine.shaders.createFromPreset('Hologram_Scan' | 'Plasma_Wave' | 'Toon_Rim')` и `engine.shaders.createFromLuBenchShader(shaderAsset)` (включая компилятор графов `compileLuBenchShaderGraph`).
+
+### 6.2 `PostProcessingPipeline` (`lumina/graphics/PostProcessing.js`)
+- Доступен через `engine.postProcessing`.
+- Модульный стек на базе `EffectComposer`: `setEnabled`, `setBloom`, `setSSAO`, `setToneMapping('aces' | 'agx' | 'neutral' | 'reinhard' | 'none', exposure)`, `setColorGrading`, `setVignette`, `setAntiAliasing('fxaa' | 'smaa' | 'none')`, `addPass` / `removePass`.
+
+### 6.3 Система камер (`CameraComponent.js`, `CameraControllers.js`)
+- `CameraComponent` (`type: 'perspective' | 'orthographic'`, `fov`, `orthoSize`, `isMain`, `setActive()`, `screenToWorldRay(ndcX, ndcY)`).
+- Переключение активной камеры через `engine.setActiveCamera(camOrName)` / `scene.setActiveCamera(camOrName)`.
+- Встроенные контроллеры: `OrbitCamera`, `FirstPersonCamera`, `FollowCamera`.
+
+### 6.4 `EnvironmentSystem` (`lumina/graphics/EnvironmentSystem.js`)
+- Доступен через `engine.environment`.
+- Пресеты LuBench (`applyPreset(scene, presetId)`): `'studio_softbox'`, `'daylight_sky'`, `'sunset_golden'`, `'neon_garage'`, `'warehouse'`, `'night_moon'`, `'none'` (офлайн PMREM HDRI-кубмапа, свет, фон, туман и Tone Mapping).
+- Загрузка внешних HDRI: `await engine.environment.loadHDRI('env.hdr', { setBackground: true })`.
+- Процедурное небо: `createProceduralSky(options)` / `engine.environment.setProceduralSky(scene, options)` с методом `sky.setSunAngles(elevationDeg, azimuthDeg)`.

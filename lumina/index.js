@@ -3,7 +3,7 @@
 // author: Nazaryan A.K.
 // github: @Sl1dee36
 
-export const VERSION = '1.6.2';
+export const VERSION = '1.7.0';
 
 export { Engine } from './core/Engine.js';
 export { Scene } from './core/Scene.js';
@@ -15,6 +15,36 @@ export { Component } from './core/Component.js';
 export { Renderer } from './core/Renderer.js';
 export { InputManager } from './core/InputManager.js';
 export { TouchControls } from './core/TouchControls.js';
+
+export {
+    CustomMaterial,
+    validateGLSL,
+    DEFAULT_VERTEX_SHADER,
+    DEFAULT_FRAGMENT_SHADER
+} from './graphics/CustomMaterial.js';
+export {
+    ShaderSystem,
+    LUBENCH_SHADER_PRESETS,
+    compileLuBenchShaderGraph
+} from './graphics/ShaderSystem.js';
+export {
+    PostProcessingPipeline,
+    LuminaBloomPass,
+    ColorGradingShader,
+    TONE_MAPPING_MODES,
+    resolveToneMapping
+} from './graphics/PostProcessing.js';
+export { CameraComponent } from './graphics/CameraComponent.js';
+export {
+    OrbitCamera,
+    FirstPersonCamera,
+    FollowCamera
+} from './graphics/CameraControllers.js';
+export {
+    EnvironmentSystem,
+    ENVIRONMENT_PRESETS,
+    createProceduralSky
+} from './graphics/EnvironmentSystem.js';
 
 export { AssetManager } from './assets/AssetManager.js';
 export {

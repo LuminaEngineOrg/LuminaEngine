@@ -16,6 +16,8 @@ export class Renderer {
 
         const width = options.width ?? window.innerWidth;
         const height = options.height ?? window.innerHeight;
+        this.width = width;
+        this.height = height;
 
         this.renderer = new THREE.WebGLRenderer({
             canvas,
@@ -27,6 +29,8 @@ export class Renderer {
         this.renderer.setSize(width, height, false);
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, options.maxPixelRatio ?? 2));
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+        this.renderer.toneMapping = options.toneMapping ?? THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = options.exposure ?? 1.0;
         this.renderer.shadowMap.enabled = options.shadows ?? true;
         this.renderer.shadowMap.type = options.shadowMapType ?? THREE.PCFSoftShadowMap;
         this.domElement = this.renderer.domElement;
@@ -38,6 +42,9 @@ export class Renderer {
             options.near ?? 0.1,
             options.far ?? 1000
         );
+        this._defaultCamera = this.camera;
+        this.postProcessing = null;
+        this._resizeListeners = new Set();
 
         this.autoResize = options.autoResize ?? true;
         this._boundOnResize = this.onWindowResize.bind(this);
@@ -46,11 +53,36 @@ export class Renderer {
         }
     }
 
+    resetToDefaultCamera() {
+        this.camera = this._defaultCamera;
+        return this.camera;
+    }
+
+    onResize(listener) {
+        this._resizeListeners.add(listener);
+        return () => this._resizeListeners.delete(listener);
+    }
+
     setSize(width, height) {
+        const safeWidth = Math.max(width, 1);
         const safeHeight = Math.max(height, 1);
-        this.camera.aspect = width / safeHeight;
-        this.camera.updateProjectionMatrix();
-        this.renderer.setSize(width, safeHeight, false);
+        this.width = safeWidth;
+        this.height = safeHeight;
+
+        const aspect = safeWidth / safeHeight;
+        if (this.camera?.isPerspectiveCamera) {
+            this.camera.aspect = aspect;
+            this.camera.updateProjectionMatrix();
+        }
+        if (this._defaultCamera && this._defaultCamera !== this.camera && this._defaultCamera.isPerspectiveCamera) {
+            this._defaultCamera.aspect = aspect;
+            this._defaultCamera.updateProjectionMatrix();
+        }
+        this.renderer.setSize(safeWidth, safeHeight, false);
+
+        for (const listener of this._resizeListeners) {
+            listener(safeWidth, safeHeight);
+        }
     }
 
     onWindowResize() {
@@ -61,11 +93,15 @@ export class Renderer {
         const targetScene = sceneOverride ?? this.scene;
         const targetCamera = cameraOverride ?? this.camera;
         if (!targetScene || !targetCamera) return;
+        if (this.postProcessing?.enabled) {
+            this.postProcessing.render(targetScene, targetCamera);
+            return;
+        }
         this.renderer.render(targetScene, targetCamera);
     }
 
     /**
-     * Render one or more Lumina Scene instances (supporting additive scene composition).
+     * Render one or more Lumina Scene instances (supporting additive scene composition & post-processing).
      * @param {import('./Scene.js').Scene[]} scenes
      * @param {import('./Scene.js').Scene|null} [primaryScene=null]
      * @param {THREE.Camera|null} [cameraOverride=null]
@@ -74,14 +110,19 @@ export class Renderer {
         const targetCamera = cameraOverride ?? this.camera;
         if (!targetCamera || !scenes || scenes.length === 0) return;
 
-        if (scenes.length === 1) {
-            this.renderer.render(scenes[0].threeScene, targetCamera);
-            return;
-        }
-
         const ordered = primaryScene && scenes.includes(primaryScene)
             ? [primaryScene, ...scenes.filter(s => s !== primaryScene)]
             : scenes;
+
+        if (this.postProcessing?.enabled) {
+            this.postProcessing.render(ordered[0].threeScene, targetCamera, ordered.slice(1));
+            return;
+        }
+
+        if (ordered.length === 1) {
+            this.renderer.render(ordered[0].threeScene, targetCamera);
+            return;
+        }
 
         const prevAutoClear = this.renderer.autoClear;
         this.renderer.autoClear = false;
@@ -102,6 +143,7 @@ export class Renderer {
         if (this.autoResize) {
             window.removeEventListener('resize', this._boundOnResize, false);
         }
+        this._resizeListeners.clear();
         this.renderer.dispose();
     }
 }

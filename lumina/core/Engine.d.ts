@@ -1,4 +1,9 @@
+import type * as THREE from 'three';
 import type { AssetManager, AssetManagerOptions } from '../assets/AssetManager.js';
+import type { CameraComponent } from '../graphics/CameraComponent.js';
+import type { EnvironmentSystem } from '../graphics/EnvironmentSystem.js';
+import type { PostProcessingOptions, PostProcessingPipeline } from '../graphics/PostProcessing.js';
+import type { ShaderSystem } from '../graphics/ShaderSystem.js';
 import type { PhysicsEngine, PhysicsEngineOptions } from '../physics/PhysicsEngine.js';
 import type { EventBus, EventListener, UnsubscribeFn } from './EventBus.js';
 import type { GameObject } from './GameObject.js';
@@ -11,6 +16,7 @@ import type { TimeManager, TimeManagerOptions, TimeStepResult } from './TimeMana
 export interface EngineOptions {
     headless?: boolean;
     renderer?: RendererOptions;
+    postProcessing?: PostProcessingOptions;
     physics?: PhysicsEngineOptions;
     input?: InputManagerOptions;
     time?: TimeManagerOptions;
@@ -27,6 +33,9 @@ export class Engine {
     inputManager: InputManager;
     physicsEngine: PhysicsEngine;
     assets: AssetManager;
+    shaders: ShaderSystem;
+    postProcessing: PostProcessingPipeline;
+    environment: EnvironmentSystem;
     sceneManager: SceneManager;
     lastTime: number;
     isRunning: boolean;
@@ -39,6 +48,9 @@ export class Engine {
     emit(event: string, ...args: any[]): boolean;
 
     get activeScene(): Scene | null;
+    get activeCamera(): CameraComponent | null;
+    getActiveThreeCamera(): THREE.Camera | null;
+    setActiveCamera(cameraOrName: CameraComponent | GameObject | string | null): CameraComponent | null;
     get scenes(): Scene[];
     get gameObjects(): GameObject[];
     get maxDeltaTime(): number;

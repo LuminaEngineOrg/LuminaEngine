@@ -36,6 +36,66 @@ export {
 } from './core/TouchControls.js';
 
 export {
+    CustomMaterial,
+    validateGLSL,
+    DEFAULT_VERTEX_SHADER,
+    DEFAULT_FRAGMENT_SHADER,
+    type GLSLValidationError,
+    type GLSLValidationResult,
+    type CustomMaterialOptions,
+    type HotReloadPatch,
+    type HotReloadResult
+} from './graphics/CustomMaterial.js';
+export {
+    ShaderSystem,
+    LUBENCH_SHADER_PRESETS,
+    compileLuBenchShaderGraph,
+    type LuBenchShaderPreset,
+    type LuBenchShaderGraphNode,
+    type LuBenchShaderGraphEdge,
+    type LuBenchShaderGraph,
+    type CompiledShaderGraphResult
+} from './graphics/ShaderSystem.js';
+export {
+    PostProcessingPipeline,
+    LuminaBloomPass,
+    ColorGradingShader,
+    TONE_MAPPING_MODES,
+    resolveToneMapping,
+    type ToneMappingMode,
+    type AntiAliasingMode,
+    type BloomOptions,
+    type SSAOOptions,
+    type ColorGradingOptions,
+    type VignetteOptions,
+    type PostProcessingOptions
+} from './graphics/PostProcessing.js';
+export {
+    CameraComponent,
+    type CameraProjectionType,
+    type CameraComponentOptions
+} from './graphics/CameraComponent.js';
+export {
+    OrbitCamera,
+    FirstPersonCamera,
+    FollowCamera,
+    type OrbitCameraOptions,
+    type FirstPersonCameraOptions,
+    type FollowCameraOptions
+} from './graphics/CameraControllers.js';
+export {
+    EnvironmentSystem,
+    ENVIRONMENT_PRESETS,
+    createProceduralSky,
+    type EnvironmentPresetId,
+    type ProceduralSkyOptions,
+    type ProceduralSkyMesh,
+    type EnvironmentPresetConfig,
+    type ApplyEnvironmentPresetOptions,
+    type LoadHDRIOptions
+} from './graphics/EnvironmentSystem.js';
+
+export {
     AssetManager,
     type AssetManagerOptions,
     type LoadAssetOptions,
@@ -79,4 +139,3 @@ export {
     MeshCollider,
     type ColliderType
 } from './physics/Colliders.js';
-

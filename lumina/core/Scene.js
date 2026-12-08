@@ -28,6 +28,10 @@ export class Scene {
         this.gameObjects = [];
         /** @type {THREE.Light[]} */
         this.lights = [];
+        /** @type {import('../graphics/CameraComponent.js').CameraComponent[]} */
+        this.cameras = [];
+        /** @type {import('../graphics/CameraComponent.js').CameraComponent|null} */
+        this.activeCamera = null;
 
         this.active = true;
         this.loaded = false;
@@ -315,6 +319,86 @@ export class Scene {
         return this.gameObjects.find(obj => obj.id === id) ?? null;
     }
 
+    // --- Camera Management ---
+
+    registerCamera(cameraComponent) {
+        if (!this.cameras.includes(cameraComponent)) {
+            this.cameras.push(cameraComponent);
+            this.events.emit('camera:registered', cameraComponent, this);
+        }
+        return cameraComponent;
+    }
+
+    unregisterCamera(cameraComponent) {
+        const idx = this.cameras.indexOf(cameraComponent);
+        if (idx === -1) return false;
+        this.cameras.splice(idx, 1);
+
+        if (this.activeCamera === cameraComponent) {
+            const next = [...this.cameras].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0))[0] ?? null;
+            this.activeCamera = next;
+            if (this.engine?.activeScene === this && this.engine.renderer) {
+                if (next) this.engine.renderer.camera = next.threeCamera;
+                else this.engine.renderer.resetToDefaultCamera?.();
+            }
+            this.events.emit('camera:changed', next, cameraComponent);
+            this.engine?.events?.emit('camera:changed', next, cameraComponent);
+        }
+        return true;
+    }
+
+    getCameras() {
+        return [...this.cameras];
+    }
+
+    /**
+     * Switch active camera in this scene by CameraComponent, GameObject, or GameObject name.
+     * Pass null to revert to Renderer's default camera.
+     */
+    setActiveCamera(cameraOrName) {
+        if (cameraOrName === null) {
+            const prev = this.activeCamera;
+            this.activeCamera = null;
+            if (this.engine?.activeScene === this && this.engine.renderer) {
+                this.engine.renderer.resetToDefaultCamera?.();
+            }
+            this.events.emit('camera:changed', null, prev);
+            this.engine?.events?.emit('camera:changed', null, prev);
+            return null;
+        }
+
+        let target = null;
+        if (typeof cameraOrName === 'string') {
+            target = this.cameras.find(c => c.gameObject?.name === cameraOrName) ?? null;
+        } else if (cameraOrName?.threeCamera) {
+            target = cameraOrName;
+        } else if (cameraOrName?.components) {
+            target = this.cameras.find(c => c.gameObject === cameraOrName) ?? null;
+        }
+
+        if (!target) {
+            throw new Error(`Scene.setActiveCamera: Camera "${typeof cameraOrName === 'string' ? cameraOrName : cameraOrName?.name}" not found in scene "${this.name}".`);
+        }
+
+        if (!this.cameras.includes(target)) {
+            this.registerCamera(target);
+        }
+
+        const prev = this.activeCamera;
+        this.activeCamera = target;
+
+        if (this.engine?.activeScene === this && this.engine.renderer) {
+            this.engine.renderer.camera = target.threeCamera;
+            if (this.engine.renderer.width && this.engine.renderer.height) {
+                target.setAspect(this.engine.renderer.width / Math.max(this.engine.renderer.height, 1));
+            }
+        }
+
+        this.events.emit('camera:changed', target, prev);
+        this.engine?.events?.emit('camera:changed', target, prev);
+        return target;
+    }
+
     setWireframe(wireframeEnabled) {
         this.threeScene.traverse((child) => {
             if (!child.isMesh || !child.material) return;
@@ -387,6 +471,8 @@ export class Scene {
             light.dispose?.();
         }
         this.lights.length = 0;
+        this.cameras.length = 0;
+        this.activeCamera = null;
         this.threeScene.fog = null;
         this.threeScene.background = null;
         this.threeScene.environment = null;

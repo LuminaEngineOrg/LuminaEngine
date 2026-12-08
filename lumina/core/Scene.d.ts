@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { CameraComponent } from '../graphics/CameraComponent.js';
 import type { Engine } from './Engine.js';
 import type { EventBus, EventListener, UnsubscribeFn } from './EventBus.js';
 import type { GameObject } from './GameObject.js';
@@ -45,6 +46,8 @@ export class Scene {
     threeScene: THREE.Scene;
     gameObjects: GameObject[];
     lights: THREE.Light[];
+    cameras: CameraComponent[];
+    activeCamera: CameraComponent | null;
     active: boolean;
     loaded: boolean;
     engine: Engine | null;
@@ -77,6 +80,10 @@ export class Scene {
     findByName(name: string): GameObject | null;
     findByTag(tag: string): GameObject[];
     findById(id: number): GameObject | null;
+    registerCamera(cameraComponent: CameraComponent): CameraComponent;
+    unregisterCamera(cameraComponent: CameraComponent): boolean;
+    getCameras(): CameraComponent[];
+    setActiveCamera(cameraOrName: CameraComponent | GameObject | string | null): CameraComponent | null;
     setWireframe(wireframeEnabled: boolean): void;
 
     onLoad(engine: Engine): void | Promise<void>;

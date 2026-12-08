@@ -6,14 +6,16 @@
 
 ---
 
-## Возможности (v1.6.0)
+## Возможности (v1.7.0)
 
 - **Ядро Entity-Component:** `Engine`, `GameObject`, `Component` с полным жизненным циклом (`start`, `fixedUpdate`, `update`, `lateUpdate`, `onDestroy`, `dispose`), иерархией parent/child, тегами, поиском и динамическим добавлением/удалением компонентов.
-- **Сцены и управление мирами:** `Scene` (изолированная иерархия `GameObject`, освещение, скайбокс, туман, фон) и `SceneManager` (переключение сцен `single`, аддитивная загрузка `additive`, `loadScene` / `unloadScene`).
+- **Сцены и управление мирами:** `Scene` (изолированная иерархия `GameObject`, камеры, освещение, скайбокс, туман, фон) и `SceneManager` (переключение сцен `single`, аддитивная загрузка `additive`, `loadScene` / `unloadScene`).
 - **События и время:** легковесная шина `EventBus` (`on`, `once`, `off`, `emit`, wildcard `*`) на `Engine`, `Scene` и `GameObject`, а также `TimeManager` с фиксированным шагом симуляции (`fixedDeltaTime`, аккумулятор, защита от спирали смерти) и `timeScale` (пауза / slow-motion).
+- **Шейдеры и пост-обработка:** `CustomMaterial` и `ShaderSystem` (горячая замена GLSL с валидацией, системные uniforms `uTime`/`uDeltaTime`/`uResolution`/`uCameraPos`, пресеты и компилятор графов шейдеров LuBench), `PostProcessingPipeline` (`EffectComposer`: Bloom, Tone Mapping ACES/AgX/Neutral/Reinhard, SSAO, FXAA/SMAA, Color Grading, Vignette).
+- **Камеры и окружение:** `CameraComponent` (перспективная/ортографическая, несколько камер в сцене, переключение активной), контроллеры `OrbitCamera`, `FirstPersonCamera`, `FollowCamera`, а также `EnvironmentSystem` (PMREM HDRI, `.hdr` загрузчик, процедурное небо и viewport-пресеты LuBench).
 - **Ресурсы и LuBench:** `AssetManager` (кэш и дедупликация текстур, геометрий, материалов, аудио, glTF/GLB, пакетная предзагрузка `preload`) и `LuAssetLoader` для формата **LuBench Asset Format** (`.luasset.json`, `.luprefab.json`, `manifest.json` с PBR-картами, кастомными GLSL-шейдерами, коллайдерами и джоинтами).
-- **Рендеринг (Three.js r160+):** `Renderer` с `PCFSoftShadowMap`, `SRGBColorSpace`, аддитивной композицией сцен, управлением `pixelRatio`, автоматическим ресайзом и корректным освобождением WebGL-ресурсов.
-- **Физика:** `PhysicsEngine`, `RigidBody` (dynamic/static, масса, импульсы, силы, трение, упругость), механические `Joint` (weld, hinge, wheel, lever, slider, spring), коллайдеры `BoxCollider`, `SphereCollider`, `HeightfieldCollider` (и заготовка `MeshCollider`).
+- **Рендеринг (Three.js r160+):** `Renderer` с `PCFSoftShadowMap`, `SRGBColorSpace`, ACES Filmic Tone Mapping, аддитивной композицией сцен, управлением `pixelRatio` и автоматическим ресайзом.
+- **Физика:** `PhysicsEngine` (15-осевой OBB SAT, контактные манифольды, опрокидывание на уступах, вращение и трение обода колёс, многоточечный `HeightfieldCollider`), `RigidBody`, механические `Joint` (weld, hinge, wheel, lever, slider, spring), коллайдеры `BoxCollider`, `SphereCollider`, `HeightfieldCollider`.
 - **Ввод:** `InputManager` (клавиатура, мышь, Pointer Lock, колёсико, виртуальный ввод) и независимый настраиваемый `TouchControls` для мобильных устройств.
 - **Чистая ESM-библиотека с TypeScript-типами (`.d.ts`):** строгая типизация всего публичного API, `package.json` и юнит-тесты (`npm test`).
 

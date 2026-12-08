@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { PostProcessingPipeline } from '../graphics/PostProcessing.js';
 import type { Scene } from './Scene.js';
 
 export interface RendererOptions {
@@ -10,6 +11,8 @@ export interface RendererOptions {
     maxPixelRatio?: number;
     shadows?: boolean;
     shadowMapType?: THREE.ShadowMapType;
+    toneMapping?: THREE.ToneMapping;
+    exposure?: number;
     fov?: number;
     near?: number;
     far?: number;
@@ -19,12 +22,17 @@ export interface RendererOptions {
 export class Renderer {
     renderer: THREE.WebGLRenderer;
     domElement: HTMLCanvasElement;
+    width: number;
+    height: number;
     scene: THREE.Scene | null;
-    camera: THREE.PerspectiveCamera;
+    camera: THREE.Camera;
+    postProcessing: PostProcessingPipeline | null;
     autoResize: boolean;
 
     constructor(canvasOrId: string | HTMLCanvasElement, options?: RendererOptions);
 
+    resetToDefaultCamera(): THREE.PerspectiveCamera;
+    onResize(listener: (width: number, height: number) => void): () => void;
     setSize(width: number, height: number): void;
     onWindowResize(): void;
     render(sceneOverride?: THREE.Scene | null, cameraOverride?: THREE.Camera | null): void;

@@ -18,6 +18,7 @@ import { AudioEngine } from '../audio/AudioEngine.js';
 import { PrefabSystem } from '../serialization/PrefabSystem.js';
 import { DebugSystem } from '../debug/DebugTools.js';
 import { LiveLinkClient } from '../devtools/LiveLinkClient.js';
+import { UICanvas } from '../ui/UICanvas.js';
 
 export class Engine {
     /**
@@ -61,12 +62,21 @@ export class Engine {
         this.prefabs = new PrefabSystem(this);
         this.debug = new DebugSystem(this, options.debug);
         this.liveLink = new LiveLinkClient(this, options.liveLink);
+        this.ui = new UICanvas(this, {
+            width: this.renderer?.width ?? 800,
+            height: this.renderer?.height ?? 450,
+            enableWebGLComposite: !this.headless,
+            ...(options.ui ?? {})
+        });
+        this.inputManager.attachUICanvas(this.ui);
         this.sceneManager = new SceneManager(this);
 
         if (this.renderer) {
             this.renderer.postProcessing = this.postProcessing;
+            this.renderer.uiOverlay = this.ui;
             this.renderer.onResize((w, h) => {
                 this.postProcessing.setSize(w, h);
+                this.ui.setSize(w, h);
                 const aspect = w / Math.max(h, 1);
                 for (const scene of this.sceneManager.loadedScenes) {
                     for (const cam of scene.cameras) {
@@ -278,6 +288,7 @@ export class Engine {
         this.audio.dispose();
         this.liveLink.dispose();
         this.debug.dispose();
+        this.ui.dispose();
         this.assets.dispose();
         this.inputManager.dispose();
         this.renderer?.dispose();

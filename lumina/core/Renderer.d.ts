@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { PostProcessingPipeline } from '../graphics/PostProcessing.js';
+import type { UICanvas } from '../ui/UICanvas.js';
 import type { Scene } from './Scene.js';
 
 export interface RendererOptions {
@@ -27,6 +28,7 @@ export class Renderer {
     scene: THREE.Scene | null;
     camera: THREE.Camera;
     postProcessing: PostProcessingPipeline | null;
+    uiOverlay: UICanvas | null;
     autoResize: boolean;
 
     constructor(canvasOrId: string | HTMLCanvasElement, options?: RendererOptions);

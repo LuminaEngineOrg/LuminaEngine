@@ -49,6 +49,10 @@
     "./devtools/*": {
       "types": "./lumina/devtools/*.d.ts",
       "import": "./lumina/devtools/*.js"
+    },
+    "./ui/*": {
+      "types": "./lumina/ui/*.d.ts",
+      "import": "./lumina/ui/*.js"
     }
   },
   "files": [

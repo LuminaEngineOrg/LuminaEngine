@@ -98,3 +98,8 @@ export {
     InstanceBatcher,
     CullHintComponent
 } from './graphics/RenderOptimizer.js';
+export {
+    UICanvas,
+    computeWidgetRect,
+    drawGameCursor
+} from './ui/UICanvas.js';

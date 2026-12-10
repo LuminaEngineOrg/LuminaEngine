@@ -9,6 +9,7 @@ import type { PhysicsEngine, PhysicsEngineOptions } from '../physics/PhysicsEngi
 import type { PrefabSystem } from '../serialization/PrefabSystem.js';
 import type { DebugSystem, DebugSystemOptions } from '../debug/DebugTools.js';
 import type { LiveLinkClient, LiveLinkOptions } from '../devtools/LiveLinkClient.js';
+import type { UICanvas, UICanvasOptions } from '../ui/UICanvas.js';
 import type { EventBus, EventListener, UnsubscribeFn } from './EventBus.js';
 import type { GameObject } from './GameObject.js';
 import type { InputManager, InputManagerOptions } from './InputManager.js';
@@ -28,6 +29,7 @@ export interface EngineOptions {
     audio?: AudioEngineOptions;
     debug?: DebugSystemOptions;
     liveLink?: LiveLinkOptions;
+    ui?: UICanvasOptions;
     maxDeltaTime?: number;
     defaultSceneName?: string;
 }
@@ -47,6 +49,7 @@ export class Engine {
     prefabs: PrefabSystem;
     debug: DebugSystem;
     liveLink: LiveLinkClient;
+    ui: UICanvas;
     sceneManager: SceneManager;
     lastTime: number;
     isRunning: boolean;

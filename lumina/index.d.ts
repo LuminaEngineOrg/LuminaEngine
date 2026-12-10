@@ -28,7 +28,12 @@ export {
 export { GameObject } from './core/GameObject.js';
 export { Component, type ComponentConstructor } from './core/Component.js';
 export { Renderer, type RendererOptions } from './core/Renderer.js';
-export { InputManager, type InputManagerOptions } from './core/InputManager.js';
+export {
+    InputManager,
+    type InputManagerOptions,
+    type CursorMode,
+    type NativeCursorBridge
+} from './core/InputManager.js';
 export {
     TouchControls,
     type TouchControlsOptions,
@@ -231,3 +236,16 @@ export {
     type InstanceBatchReport,
     type CullHintOptions
 } from './graphics/RenderOptimizer.js';
+export {
+    UICanvas,
+    computeWidgetRect,
+    drawGameCursor,
+    type UIAnchor,
+    type UIWidgetKind,
+    type GameCursorVariant,
+    type UIRect,
+    type UIWidget,
+    type UIHudState,
+    type GameCursorStyle,
+    type UICanvasOptions
+} from './ui/UICanvas.js';

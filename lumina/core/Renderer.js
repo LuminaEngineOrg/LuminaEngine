@@ -44,6 +44,7 @@ export class Renderer {
         );
         this._defaultCamera = this.camera;
         this.postProcessing = null;
+        this.uiOverlay = null;
         this._resizeListeners = new Set();
 
         this.autoResize = options.autoResize ?? true;
@@ -95,9 +96,12 @@ export class Renderer {
         if (!targetScene || !targetCamera) return;
         if (this.postProcessing?.enabled) {
             this.postProcessing.render(targetScene, targetCamera);
-            return;
+        } else {
+            this.renderer.render(targetScene, targetCamera);
         }
-        this.renderer.render(targetScene, targetCamera);
+        if (this.uiOverlay?.enabled) {
+            this.uiOverlay.renderWebGL(this.renderer);
+        }
     }
 
     /**
@@ -116,27 +120,27 @@ export class Renderer {
 
         if (this.postProcessing?.enabled) {
             this.postProcessing.render(ordered[0].threeScene, targetCamera, ordered.slice(1));
-            return;
-        }
-
-        if (ordered.length === 1) {
+        } else if (ordered.length === 1) {
             this.renderer.render(ordered[0].threeScene, targetCamera);
-            return;
-        }
+        } else {
+            const prevAutoClear = this.renderer.autoClear;
+            this.renderer.autoClear = false;
+            this.renderer.clear();
 
-        const prevAutoClear = this.renderer.autoClear;
-        this.renderer.autoClear = false;
-        this.renderer.clear();
-
-        for (let i = 0; i < ordered.length; i++) {
-            const scene = ordered[i];
-            if (i > 0 && scene.clearDepthOnAdditive) {
-                this.renderer.clearDepth();
+            for (let i = 0; i < ordered.length; i++) {
+                const scene = ordered[i];
+                if (i > 0 && scene.clearDepthOnAdditive) {
+                    this.renderer.clearDepth();
+                }
+                this.renderer.render(scene.threeScene, targetCamera);
             }
-            this.renderer.render(scene.threeScene, targetCamera);
+
+            this.renderer.autoClear = prevAutoClear;
         }
 
-        this.renderer.autoClear = prevAutoClear;
+        if (this.uiOverlay?.enabled) {
+            this.uiOverlay.renderWebGL(this.renderer);
+        }
     }
 
     dispose() {

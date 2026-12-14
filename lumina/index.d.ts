@@ -249,3 +249,15 @@ export {
     type GameCursorStyle,
     type UICanvasOptions
 } from './ui/UICanvas.js';
+export {
+    AdaptiveTerrain,
+    buildAdaptiveTerrainMesh,
+    type TerrainBrushKind,
+    type TerrainBrushFalloff,
+    type AdaptiveTerrainConfig,
+    type AdaptiveTerrainLodOptions,
+    type AdaptiveTerrainStats,
+    type AdaptiveTerrainMeshData,
+    type TerrainLodEntry,
+    type TerrainSculptBrush
+} from './terrain/AdaptiveTerrain.js';

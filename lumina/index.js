@@ -3,7 +3,7 @@
 // author: Nazaryan A.K.
 // github: @Sl1dee36
 
-export const VERSION = '2.0.0';
+export const VERSION = '2.0.1';
 
 export { Engine } from './core/Engine.js';
 export { Scene } from './core/Scene.js';
@@ -103,3 +103,7 @@ export {
     computeWidgetRect,
     drawGameCursor
 } from './ui/UICanvas.js';
+export {
+    AdaptiveTerrain,
+    buildAdaptiveTerrainMesh
+} from './terrain/AdaptiveTerrain.js';
